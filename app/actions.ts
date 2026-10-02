@@ -6,6 +6,9 @@ import { redirect } from 'next/navigation'
 
 import { getLibraryStats, listAlbums } from '@/lib/albums'
 import { markCredentialsOwner, resolveCredentials, saveCredentials } from '@/lib/app-settings'
+import { saveLastfmLink, getAccountSession } from '@/lib/accounts'
+import { signOutAction } from '@/app/login/actions'
+import { requireSession } from '@/lib/auth'
 import { getRecentScrobbles, getSyncState, recordSyncError, syncScrobbles } from '@/lib/scrobbles'
 import { getRecentDraws } from '@/lib/roulette'
 
@@ -30,18 +33,11 @@ import {
   clearSession,
   credentialsFromEnv,
   getPendingCredentials,
-  getSession,
   setPendingCredentials,
   setSession,
 } from '@/lib/session'
 
 export type ActionState = { error?: string; message?: string }
-
-async function requireSession(): Promise<LastfmSession> {
-  const session = await getSession()
-  if (!session) redirect('/connect')
-  return session
-}
 
 function messageFor(error: unknown) {
   if (error instanceof LastfmError) return error.message
@@ -106,6 +102,10 @@ export async function connectWithStoredCredentialsAction(
 
 /** Step 2: Last.fm redirects back with a one-time token. */
 export async function completeAuthAction(token: string): Promise<void> {
+  // The link belongs to a local account, so there has to be one signed in.
+  const account = await getAccountSession()
+  if (!account) redirect('/login')
+
   const credentials = (await getPendingCredentials()) ?? credentialsFromEnv()
   if (!credentials) redirect('/connect?error=missing_credentials')
 
@@ -119,12 +119,26 @@ export async function completeAuthAction(token: string): Promise<void> {
 
   const session: LastfmSession = { ...credentials, sk, name: '' }
   const user = await getUserInfo(session).catch(() => null)
+  const lastfmUsername = user?.name
 
-  await markCredentialsOwner(user?.name ?? 'unknown').catch(() => {})
+  if (!lastfmUsername) {
+    redirect('/connect?error=Last.fm nie zwrócił nazwy konta')
+  }
+
+  await markCredentialsOwner(lastfmUsername).catch(() => {})
+
+  // Storing the session key is what makes this a one-time step: from here on,
+  // signing in to SONORA restores Last.fm access without leaving the app.
+  try {
+    await saveLastfmLink(account.id, lastfmUsername, sk)
+  } catch (error) {
+    console.error('[lastfm] could not persist the session key', error)
+    redirect('/connect?error=Nie udało się zapisać połączenia z Last.fm')
+  }
 
   await setSession({
     ...session,
-    name: user?.name ?? 'unknown',
+    name: lastfmUsername,
     realname: user?.realname,
     url: user?.url,
     playcount: Number(user?.playcount ?? 0),
@@ -135,9 +149,13 @@ export async function completeAuthAction(token: string): Promise<void> {
   redirect('/dashboard')
 }
 
+/**
+ * Detaching Last.fm, then dropping the local session as well: this is the
+ * "log out" button, and leaving someone signed in to SONORA after they asked to
+ * leave would be surprising.
+ */
 export async function disconnectAction() {
-  await clearSession()
-  redirect('/')
+  await signOutAction()
 }
 
 /* ------------------------------------------------------------------ */

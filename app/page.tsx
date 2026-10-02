@@ -10,7 +10,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 
-import { getSession } from '@/lib/session'
+import { getAccount } from '@/lib/auth'
 
 const features = [
   {
@@ -39,28 +39,28 @@ const features = [
   },
   {
     icon: ShieldCheck,
-    title: 'Klucze tylko u Ciebie',
+    title: 'Jedno hasło, konto tylko Twoje',
     description:
-      'Poświadczenia API leżą w podpisanej, httpOnly ciasteczce przeglądarki. Nic nie jest zapisywane na serwerze.',
+      'Logujesz się hasłem do konta SONORA. Hasło jest hashowane algorytmem scrypt i nigdy nie opuszcza serwera w postaci jawnej.',
   },
   {
     icon: Sparkles,
-    title: 'Bez własnej bazy danych',
+    title: 'Last.fm podpięty raz',
     description:
-      'Źródłem prawdy pozostaje Last.fm. Aplikacja jest cienką, bezpieczną warstwą nad publicznym API.',
+      'Przyznajesz dostęp na Last.fm tylko przy pierwszym podpięciu. Klucz sesji leży u nas zaszyfrowany, więc kolejne logowania są natychmiastowe.',
   },
 ]
 
 const steps = [
   {
     step: '01',
-    title: 'Zarejestruj aplikację',
-    body: 'Załóż konto API na last.fm i wklej otrzymany API Key oraz Shared Secret.',
+    title: 'Załóż konto w SONORA',
+    body: 'Login i hasło. To Twoja własna tożsamość w aplikacji — bazę danych trzymasz u siebie.',
   },
   {
     step: '02',
-    title: 'Zaloguj się przez Last.fm',
-    body: 'Przekierowanie do autoryzacji, po powrocie tworzymy sesję na podstawie jednorazowego tokenu.',
+    title: 'Podepnij konto Last.fm',
+    body: 'Jedno przekierowanie i przyznanie dostępu. Dalej logujesz się już tylko hasłem do SONORA.',
   },
   {
     step: '03',
@@ -70,9 +70,9 @@ const steps = [
 ]
 
 export default async function HomePage() {
-  const session = await getSession()
-  const ctaHref = session ? '/dashboard' : '/connect'
-  const ctaLabel = session ? 'Otwórz pulpit' : 'Połącz konto Last.fm'
+  const account = await getAccount()
+  const ctaHref = account ? '/dashboard' : '/login'
+  const ctaLabel = account ? 'Otwórz pulpit' : 'Zaloguj się lub załóż konto'
 
   return (
     <main className="relative overflow-hidden">
@@ -91,7 +91,7 @@ export default async function HomePage() {
             <Music4 className="size-4 text-primary" />
           </span>
           <span className="font-display text-lg font-semibold tracking-tight">
-            Scrobble
+            SONORA
           </span>
         </Link>
 
@@ -112,7 +112,7 @@ export default async function HomePage() {
             href={ctaHref}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 font-medium text-primary-foreground transition hover:bg-primary/85"
           >
-            {session ? 'Pulpit' : 'Połącz'}
+            {account ? 'Pulpit' : 'Zaloguj'}
             <ArrowRight className="size-3.5" />
           </Link>
         </nav>
@@ -134,9 +134,9 @@ export default async function HomePage() {
           </h1>
 
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted-foreground text-pretty">
-            Scrobble to lekki pulpit zbudowany wprost na API Last.fm. Podepnij
-            konto, przejrzyj odsłuchy, top artystów i ulubione — a nowe wpisy
-            dodawaj jednym kliknięciem.
+            SONORA to lekki pulpit zbudowany wprost na API Last.fm. Załóż
+            konto, podepnij Last.fm, przejrzyj odsłuchy, top artystów i
+            ulubione — a nowe wpisy dodawaj jednym kliknięciem.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center gap-3">
@@ -156,13 +156,13 @@ export default async function HomePage() {
           </div>
 
           <p className="mt-6 text-sm text-muted-foreground">
-            {session ? (
+            {account ? (
               <>
                 Zalogowano jako{' '}
-                <span className="text-foreground">{session.name}</span>.
+                <span className="text-foreground">{account.login}</span>.
               </>
             ) : (
-              'Bez rejestracji w naszej aplikacji — wystarczy konto Last.fm.'
+              'Darmowe konto w SONORA. Konto Last.fm podepniesz jednym kliknięciem.'
             )}
           </p>
         </div>
@@ -269,7 +269,7 @@ export default async function HomePage() {
 
       <footer className="mx-auto max-w-6xl px-6 py-10 text-sm text-muted-foreground">
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-6">
-          <p>Scrobble — cienka warstwa nad publicznym API Last.fm.</p>
+          <p>SONORA — cienka warstwa nad publicznym API Last.fm.</p>
           <p>
             Dane pochodzą z Last.fm i należą do ich właścicieli. Nie jesteśmy
             powiązani z Last.fm.

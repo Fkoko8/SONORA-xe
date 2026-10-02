@@ -305,7 +305,7 @@ export function DisconnectForm({ action }: { action: () => Promise<void> }) {
         className="inline-flex h-10 items-center gap-2 rounded-lg border border-destructive/40 px-4 text-sm text-destructive transition hover:bg-destructive/10"
       >
         <LogOut className="size-4" />
-        Rozłącz Last.fm i wyloguj
+        Wyloguj się z SONORA
       </button>
     </form>
   )

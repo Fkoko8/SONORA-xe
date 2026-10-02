@@ -1,9 +1,11 @@
-import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto'
-
+import { decryptSecret, encryptSecret } from '@/lib/crypto'
 import { asInstance, asInstanceOne, asUser, q } from '@/lib/db'
 import type { LastfmCredentials } from '@/lib/lastfm'
 
 const ROW_ID = 'lastfm'
+
+/** Own key derivation domain, so app credentials and session keys differ. */
+const PURPOSE = 'lastfm-app-credentials'
 
 export type CredentialSource = 'env' | 'database' | 'none'
 
@@ -16,49 +18,14 @@ export type StoredCredentials = {
 /**
  * The shared secret is stored encrypted rather than in plain text, so a
  * database dump alone does not expose the key that can sign Last.fm calls.
- * The encryption key is derived from SESSION_SECRET, which lives only in the
- * server environment.
+ * See `lib/crypto.ts` for the derivation.
  */
-function encryptionKey() {
-  const secret = process.env.SESSION_SECRET
-  if (!secret) {
-    throw new Error(
-      'SESSION_SECRET is not set — cannot encrypt Last.fm credentials. Add it in Settings → Environment.',
-    )
-  }
-  // Fixed salt is fine here: the key is already high-entropy and we need it
-  // to be reproducible across restarts.
-  return scryptSync(secret, 'sonora-app-settings', 32)
-}
-
 function encrypt(plain: string) {
-  const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv)
-  const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
-  const tag = cipher.getAuthTag()
-  return `v1:${iv.toString('base64url')}:${tag.toString('base64url')}:${encrypted.toString('base64url')}`
+  return encryptSecret(plain, PURPOSE)
 }
 
 function decrypt(payload: string): string | null {
-  const [version, ivPart, tagPart, dataPart] = payload.split(':')
-  if (version !== 'v1' || !ivPart || !tagPart || !dataPart) return null
-
-  try {
-    const decipher = createDecipheriv(
-      'aes-256-gcm',
-      encryptionKey(),
-      Buffer.from(ivPart, 'base64url'),
-    )
-    decipher.setAuthTag(Buffer.from(tagPart, 'base64url'))
-    return Buffer.concat([
-      decipher.update(Buffer.from(dataPart, 'base64url')),
-      decipher.final(),
-    ]).toString('utf8')
-  } catch {
-    // Happens when SESSION_SECRET changed; the stored value is unusable, so we
-    // fall back to asking for the credentials again instead of crashing.
-    return null
-  }
+  return decryptSecret(payload, PURPOSE)
 }
 
 export async function getStoredCredentials(): Promise<StoredCredentials> {

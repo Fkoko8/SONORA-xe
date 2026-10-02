@@ -122,6 +122,59 @@ create table if not exists public.preferences (
 );
 
 /* ------------------------------------------------------------------ */
+/* Local accounts                                                      */
+/* ------------------------------------------------------------------ */
+/* SONORA has its own login. A local account is the identity the library */
+/* belongs to; the Last.fm account is an attribute attached to it, so a */
+/* person signs in once with a password and only visits Last.fm when    */
+/* they link or re-link the account.                                    */
+/* ------------------------------------------------------------------ */
+
+create table if not exists public.accounts (
+  id uuid primary key default gen_random_uuid(),
+  -- `login` keeps the casing the user typed, `login_key` is what is compared.
+  login text not null,
+  login_key text not null,
+  -- scrypt digest, never the password itself.
+  password_hash text not null,
+  created_at timestamptz not null default now(),
+  last_login_at timestamptz
+);
+
+create unique index if not exists accounts_login_key_uidx on public.accounts (login_key);
+
+-- One Last.fm account per SONORA account, and one SONORA account per
+-- Last.fm account: linking the same scrobbler twice would merge two
+-- people's libraries into one set of rows.
+create table if not exists public.lastfm_links (
+  account_id uuid primary key references public.accounts (id) on delete cascade,
+  lastfm_username text not null,
+  lastfm_username_key text not null,
+  -- Encrypted with AES-256-GCM under a key derived from SESSION_SECRET.
+  -- Readable only on the server, and revocable in a single delete.
+  session_key_encrypted text,
+  linked_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create unique index if not exists lastfm_links_username_key_uidx
+  on public.lastfm_links (lastfm_username_key);
+
+-- Server-side session records. Only the hash of the token is stored, so a
+-- database dump cannot be replayed as a login.
+create table if not exists public.local_sessions (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references public.accounts (id) on delete cascade,
+  token_hash text not null,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists local_sessions_token_uidx on public.local_sessions (token_hash);
+create index if not exists local_sessions_account_idx on public.local_sessions (account_id);
+create index if not exists local_sessions_expiry_idx on public.local_sessions (expires_at);
+
+/* ------------------------------------------------------------------ */
 /* Instance profile                                                    */
 /*                                                                     */
 /* Last.fm application credentials, so the connect screen never has to */
@@ -182,6 +235,9 @@ grant select, insert, update, delete on public.preferences to sonora_app;
 grant usage, select on all sequences in schema public to sonora_app;
 grant execute on all functions in schema public to sonora_app;
 grant select, insert, update, delete on public.app_settings to sonora_app;
+grant select, update, delete on public.accounts to sonora_app;
+grant select, insert, update, delete on public.lastfm_links to sonora_app;
+grant select, insert, delete on public.local_sessions to sonora_app;
 
 do $$
 declare
@@ -219,3 +275,118 @@ drop policy if exists app_settings_authenticated on public.app_settings;
 create policy app_settings_authenticated on public.app_settings for all
   using (coalesce(current_setting('app.username', true), '') <> '')
   with check (coalesce(current_setting('app.username', true), '') <> '');
+
+/* ------------------------------------------------------------------ */
+/* Local account policies                                              */
+/* ------------------------------------------------------------------ */
+/* `accounts` is deliberately NOT `force row level security`: signing up   */
+/* and signing in both happen before the caller knows their own id, and   */
+/* the two SECURITY DEFINER functions below are what the app calls then.  */
+/* Running as the table owner they bypass RLS on purpose; every other     */
+/* statement goes through `asAccount`, which publishes the id and is      */
+/* therefore subject to the policy below.                                 */
+/* ------------------------------------------------------------------ */
+
+alter table public.accounts enable row level security;
+
+drop policy if exists accounts_self on public.accounts;
+create policy accounts_self on public.accounts
+  for select using (id::text = coalesce(current_setting('app.account_id', true), ''));
+
+drop policy if exists accounts_update_self on public.accounts;
+create policy accounts_update_self on public.accounts
+  for update using (id::text = coalesce(current_setting('app.account_id', true), ''))
+  with check (id::text = coalesce(current_setting('app.account_id', true), ''));
+
+drop policy if exists accounts_delete_self on public.accounts;
+create policy accounts_delete_self on public.accounts
+  for delete using (id::text = coalesce(current_setting('app.account_id', true), ''));
+
+/*
+ * Sign-up and sign-in cannot go through a policy, because the statement has
+ * no identity yet — the account is being created. These functions run as the
+ * table owner instead:
+ *
+ *   register_account      creates the account, refusing a login that is taken
+ *   account_credentials   hands back the stored digest for one login
+ *
+ * `password_hash` travels in and out as a parameter, so the database only
+ * ever handles the scrypt digest and never the password itself. Execute is
+ * granted to sonora_app, which is the role the application runs as — end
+ * users never speak SQL.
+ */
+create or replace function public.register_account(p_login text, p_password_hash text)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  new_id uuid;
+begin
+  if p_login is null or length(p_login) < 3 then
+    raise exception 'login_too_short' using errcode = '22023';
+  end if;
+
+  if p_password_hash is null or length(p_password_hash) < 32 then
+    raise exception 'invalid_digest' using errcode = '22023';
+  end if;
+
+  insert into public.accounts (login, login_key, password_hash)
+  values (p_login, lower(p_login), p_password_hash)
+  returning id into new_id;
+
+  return new_id;
+end
+$$;
+
+create or replace function public.account_credentials(p_login text)
+returns table (account_id uuid, login text, password_hash text)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  return query
+    select a.id, a.login, a.password_hash
+    from public.accounts a
+    where a.login_key = lower(p_login);
+end
+$$;
+
+drop policy if exists lastfm_links_self on public.lastfm_links;
+create policy lastfm_links_self on public.lastfm_links for all
+  using (account_id::text = coalesce(current_setting('app.account_id', true), ''))
+  with check (account_id::text = coalesce(current_setting('app.account_id', true), ''));
+
+alter table public.lastfm_links enable row level security;
+alter table public.lastfm_links force row level security;
+
+alter table public.local_sessions enable row level security;
+alter table public.local_sessions force row level security;
+
+drop policy if exists local_sessions_self on public.local_sessions;
+create policy local_sessions_self on public.local_sessions for all
+  using (account_id::text = coalesce(current_setting('app.account_id', true), ''))
+  with check (account_id::text = coalesce(current_setting('app.account_id', true), ''));
+
+/*
+ * The cookie token has to be looked up before its account is known, so that one
+ * statement publishes the token hash instead. It matches a single row and can
+ * neither read nor modify anything else.
+ */
+drop policy if exists local_sessions_by_token on public.local_sessions;
+create policy local_sessions_by_token on public.local_sessions
+  for select using (token_hash = coalesce(current_setting('app.session_token', true), ''));
+
+drop policy if exists local_sessions_delete_by_token on public.local_sessions;
+create policy local_sessions_delete_by_token on public.local_sessions
+  for delete using (token_hash = coalesce(current_setting('app.session_token', true), ''));
+
+grant execute on function public.register_account(text, text) to sonora_app;
+grant execute on function public.account_credentials(text) to sonora_app;
+revoke all on function public.register_account(text, text) from public;
+revoke all on function public.account_credentials(text) from public;
+
+/* Expired rows are garbage; a scheduled job is overkill for one account. */
+delete from public.local_sessions where expires_at < now();
