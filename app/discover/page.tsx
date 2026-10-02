@@ -1,5 +1,5 @@
 import SonoraApp from '@/components/sonora-app'
 
 export default function DiscoverPage() {
-  return <SonoraApp />
+  return <SonoraApp view="discover" />
 }

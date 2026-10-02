@@ -83,7 +83,27 @@ function LastFmPanel() {
   </div>
 }
 
-export default function Page() {
+type SonoraView = 'dashboard' | 'library' | 'rankings' | 'roulette' | 'discover' | 'statistics' | 'lastfm'
+
+function RouteContent({ view }: { view: Exclude<SonoraView, 'dashboard'> }) {
+  const content = {
+    library: { eyebrow: 'Your collection', title: 'My library.', description: 'Every record, organized around your listening life.', action: 'Add album' },
+    rankings: { eyebrow: 'Personal rankings', title: 'Your rankings.', description: 'A living order of the albums that define your taste.', action: 'Rank albums' },
+    roulette: { eyebrow: 'Discovery mode', title: 'Spin the roulette.', description: 'Let the collection choose what you listen to next.', action: 'Spin now' },
+    discover: { eyebrow: 'Curated discovery', title: 'Discover something new.', description: 'Explore essential records and find your next favorite.', action: 'Explore picks' },
+    statistics: { eyebrow: 'Listening intelligence', title: 'Your statistics.', description: 'See the patterns behind your personal music library.', action: 'View insights' },
+    lastfm: { eyebrow: 'Integrations', title: 'Last.fm connection.', description: 'Bring your scrobbles into Sonora without giving the frontend access to your credentials.', action: 'Connect Last.fm' },
+  }[view]
+
+  if (view === 'lastfm') return <LastFmPanel />
+
+  return <div className="mx-auto max-w-[1080px]">
+    <div className="mb-9 flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><div><p className="mb-2 text-xs font-medium uppercase tracking-[0.16em] text-[#A78BFA]">{content.eyebrow}</p><h1 className="font-[family-name:var(--font-display)] text-3xl font-medium tracking-[-0.05em] sm:text-[38px]">{content.title}</h1><p className="mt-2 text-sm text-[#777580]">{content.description}</p></div><button className="flex w-fit items-center gap-2 rounded-lg bg-[#A78BFA] px-4 py-2.5 text-sm font-medium text-[#100C1F]"><Plus size={16} /> {content.action}</button></div>
+    <div className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5 sm:p-7"><div className="flex items-center justify-between border-b border-white/[0.07] pb-5"><div><h2 className="font-[family-name:var(--font-display)] text-xl tracking-[-0.03em]">{view === 'library' ? 'Albums in your collection' : view === 'rankings' ? 'Highest rated albums' : view === 'roulette' ? 'Ready to discover' : view === 'discover' ? 'Recommended for you' : 'Listening overview'}</h2><p className="mt-1 text-xs text-[#686771]">Connect your Supabase account to load your personal data.</p></div><span className="rounded-full bg-[#A78BFA]/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#C4B5FD]">Empty for now</span></div><div className="grid min-h-48 place-items-center py-10 text-center"><div><Album size={28} className="mx-auto text-[#A78BFA]/70" /><p className="mt-4 text-sm text-[#92919A]">Your {view} workspace is ready.</p><p className="mt-1 text-xs text-[#686771]">Add your first album to start building this view.</p></div></div></div>
+  </div>
+}
+
+export default function SonoraApp({ view = 'dashboard' }: { view?: SonoraView }) {
   const pathname = usePathname()
   const activeNav = navItems.find((item) => item.href === pathname)?.label ?? 'Dashboard'
   const [sidebarOpen, setSidebarOpen] = useState(true)
@@ -132,7 +152,7 @@ export default function Page() {
         <header className="flex h-20 items-center justify-between border-b border-white/[0.07] px-5 sm:px-8 lg:px-10"><div className="flex items-center gap-3"><button onClick={() => setSidebarOpen(!sidebarOpen)} className="hidden rounded-lg p-2 text-[#92919A] hover:bg-white/[0.05] hover:text-white lg:block" aria-label="Toggle sidebar">{sidebarOpen ? <Menu size={19} /> : <Menu size={19} />}</button><div className="grid size-8 place-items-center rounded-lg bg-[#A78BFA] text-[#100C1F] lg:hidden"><Disc3 size={18} /></div><span className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.04em] lg:hidden">sonora</span><div className="hidden h-5 w-px bg-white/10 sm:block" /><span className="hidden text-xs text-[#686771] sm:block">{activeNav}</span></div><div className="flex items-center gap-2"><div className={`flex items-center overflow-hidden rounded-lg border border-white/[0.07] bg-white/[0.025] transition-all ${searchOpen ? 'w-52' : 'w-10'}`}><button onClick={() => setSearchOpen(!searchOpen)} className="grid size-10 shrink-0 place-items-center text-[#92919A] hover:text-white" aria-label="Search"><Search size={17} /></button>{searchOpen && <input autoFocus placeholder="Search library" className="w-full bg-transparent pr-3 text-xs outline-none placeholder:text-[#5F5E68]" />}</div><button className="hidden size-10 place-items-center rounded-lg text-[#92919A] hover:bg-white/[0.05] hover:text-white sm:grid" aria-label="Add album"><Plus size={18} /></button><div className="grid size-9 place-items-center rounded-full bg-[#312B44] text-[11px] font-medium text-[#C4B5FD] lg:hidden">AK</div></div></header>
 
         <div className="mx-auto max-w-[1440px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-          {activeNav === 'Last.fm' ? <LastFmPanel /> : <>
+          {view !== 'dashboard' ? <RouteContent view={view} /> : <>
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-9 flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><div><p className="mb-2 text-xs font-medium text-[#777580]">{greeting}</p><h1 className="font-[family-name:var(--font-display)] text-3xl font-medium tracking-[-0.05em] sm:text-[38px]">Good morning, Alex<span className="text-[#A78BFA]">.</span></h1><p className="mt-2 text-sm text-[#777580]">Your listening world, beautifully organized.</p></div><button className="flex w-fit items-center gap-2 rounded-lg bg-[#A78BFA] px-4 py-2.5 text-sm font-medium text-[#100C1F] transition-transform hover:scale-[1.02]"><Plus size={16} /> Add album</button></motion.div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">{[['Albums', String(stats.albums), Library], ['Listened', String(stats.listened), Play], ['Rated', String(stats.rated), Star], ['Avg. rating', stats.average === null ? '—' : stats.average.toFixed(1), Trophy], ['Favorites', String(stats.favorites), Heart]].map(([label, value, Icon], index) => <motion.div key={label as string} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * .05 }} className="rounded-xl border border-white/[0.07] bg-[#121216] p-4 sm:p-5"><div className="mb-4 flex items-center justify-between"><span className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#686771]">{label as string}</span><Icon size={15} className="text-[#777580]" /></div><p className="font-[family-name:var(--font-display)] text-2xl font-medium tracking-[-0.04em]">{value as string}</p></motion.div>)}</div>

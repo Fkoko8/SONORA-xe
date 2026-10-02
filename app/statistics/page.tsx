@@ -1,5 +1,5 @@
 import SonoraApp from '@/components/sonora-app'
 
 export default function StatisticsPage() {
-  return <SonoraApp />
+  return <SonoraApp view="statistics" />
 }
