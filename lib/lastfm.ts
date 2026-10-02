@@ -1,0 +1,294 @@
+import { createHash } from 'node:crypto'
+
+const ENDPOINT = 'https://ws.audioscrobbler.com/2.0/'
+const AUTH_ENDPOINT = 'https://www.last.fm/api/auth/'
+
+export type LastfmCredentials = {
+  apiKey: string
+  apiSecret: string
+}
+
+export type LastfmSession = LastfmCredentials & {
+  sk: string
+  name: string
+  realname?: string
+  url?: string
+  playcount?: number
+  registered?: number
+  avatar?: string
+}
+
+export class LastfmError extends Error {
+  code: number
+  constructor(message: string, code = 0) {
+    super(message)
+    this.name = 'LastfmError'
+    this.code = code
+  }
+}
+
+/**
+ * Last.fm signs calls with an MD5 of every parameter (except `format` and
+ * `callback`) sorted alphabetically and concatenated as `name + value`, with
+ * the shared secret appended.
+ */
+export function signCall(
+  params: Record<string, string | number | undefined>,
+  secret: string,
+): string {
+  const base = Object.entries(params)
+    .filter(
+      ([key, value]) =>
+        value !== undefined &&
+        value !== '' &&
+        key !== 'format' &&
+        key !== 'callback',
+    )
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([key, value]) => `${key}${value}`)
+    .join('')
+
+  return createHash('md5').update(`${base}${secret}`, 'utf8').digest('hex')
+}
+
+type CallOptions = LastfmCredentials & {
+  sk?: string
+}
+
+export async function lastfmRequest<T>(
+  method: string,
+  params: Record<string, string | number | undefined>,
+  options: CallOptions,
+): Promise<T> {
+  const body: Record<string, string> = {
+    method,
+    api_key: options.apiKey,
+    format: 'json',
+  }
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') body[key] = String(value)
+  }
+
+  if (options.sk) body.sk = options.sk
+  body.api_sig = signCall(body, options.apiSecret)
+
+  const response = await fetch(ENDPOINT, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(body).toString(),
+    cache: 'no-store',
+  })
+
+  const text = await response.text()
+  let payload: Record<string, unknown>
+  try {
+    payload = JSON.parse(text)
+  } catch {
+    throw new LastfmError(`Last.fm returned a non-JSON response (${response.status}).`)
+  }
+
+  if (typeof payload.error === 'number') {
+    throw new LastfmError(String(payload.message ?? 'Last.fm error'), payload.error)
+  }
+
+  return payload as T
+}
+
+/** URL the user is sent to in order to grant the app access to their account. */
+export function authUrl(apiKey: string, callbackUrl: string) {
+  return `${AUTH_ENDPOINT}?api_key=${encodeURIComponent(apiKey)}&cb=${encodeURIComponent(callbackUrl)}`
+}
+
+type SessionResponse = { session: { key: string; name: string } }
+
+export async function exchangeTokenForSession(
+  token: string,
+  credentials: LastfmCredentials,
+) {
+  const data = await lastfmRequest<SessionResponse>(
+    'auth.getSession',
+    { token },
+    { ...credentials},
+  )
+  return data.session.key
+}
+
+/* ------------------------------------------------------------------ */
+/* Data shapes                                                          */
+/* ------------------------------------------------------------------ */
+
+export type LfImage = { '#text': string; size: 'small' | 'medium' | 'large' | 'extralarge' }
+
+export type LfArtist = { name: string; mbid?: string; url: string; image?: LfImage[] }
+export type LfAlbum = { name: string; artist: string; url: string; image?: LfImage[] }
+
+export type LfTrack = {
+  name: string
+  mbid?: string
+  url: string
+  image?: LfImage[]
+  artist: LfArtist
+  album?: LfAlbum
+  '@attr'?: { nowplaying?: string; played?: string }
+  date?: { uts: string; '#text'?: string }
+}
+
+export type RecentTracks = {
+  recenttracks: {
+    track: LfTrack[]
+    '@attr': { user: string; total: string; page: string; perPage: string }
+  }
+}
+
+export type TopItem<T> = { [K in keyof T]?: T[K] } & {
+  name: string
+  playcount?: string
+  url: string
+  image?: LfImage[]
+}
+
+export type UserInfo = {
+  user: {
+    name: string
+    realname?: string
+    url: string
+    image?: LfImage[]
+    playcount?: string
+    registered?: { unixtime: string; '#text': string }
+  }
+}
+
+export type ScrobbleResult = {
+  scrobbles: { '@attr'?: { accepted: string; ignored: string }; scrobble: unknown[] }
+}
+
+export type NowPlayingResult = {
+  nowplaying: { track: LfTrack; '@attr'?: { nowplaying?: string } }
+}
+
+export function pickImage(
+  images: LfImage[] | undefined,
+  size: LfImage['size'] = 'large',
+) {
+  return images?.find((image) => image.size === size)?.['#text']
+}
+
+export function toScrobbleTime(value: string | number | Date) {
+  if (value instanceof Date) return Math.floor(value.getTime() / 1000)
+  if (typeof value === 'number') return value
+  const parsed = Date.parse(value)
+  return Number.isNaN(parsed) ? Math.floor(Date.now() / 1000) : Math.floor(parsed / 1000)
+}
+
+/* ------------------------------------------------------------------ */
+/* High level calls                                                     */
+/* ------------------------------------------------------------------ */
+
+export async function getUserInfo(session: LastfmSession, username?: string) {
+  const data = await lastfmRequest<UserInfo>('user.getInfo', { user: username ?? session.name }, {
+    ...session,
+    sk: session.sk,
+  })
+  return data.user
+}
+
+export async function getRecentTracks(
+  session: LastfmSession,
+  limit = 20,
+  page = 1,
+) {
+  const data = await lastfmRequest<RecentTracks>(
+    'user.getRecentTracks',
+    { user: session.name, limit, page },{ ...session, sk: session.sk },
+  )
+  return data.recenttracks
+}
+
+export async function getTopArtists(session: LastfmSession, limit = 12) {
+  const data = await lastfmRequest<{ topartists: { artist: TopItem<LfArtist>[] } }>(
+    'user.getTopArtists',
+    { user: session.name, limit, period: 'overall' },{ ...session, sk: session.sk },
+  )
+  return data.topartists.artist
+}
+
+export async function getTopAlbums(session: LastfmSession, limit = 12) {
+  const data = await lastfmRequest<{ topalbums: { album: TopItem<LfAlbum>[] } }>(
+    'user.getTopAlbums',
+    { user: session.name, limit, period: 'overall' },{ ...session, sk: session.sk },
+  )
+  return data.topalbums.album
+}
+
+export async function getTopTracks(session: LastfmSession, limit = 12) {
+  const data = await lastfmRequest<{ toptracks: { track: TopItem<LfTrack>[] } }>(
+    'user.getTopTracks',
+    { user: session.name, limit, period: 'overall' },{ ...session, sk: session.sk },
+  )
+  return data.toptracks.track
+}
+
+export async function getLovedTracks(session: LastfmSession, limit = 12) {
+  const data = await lastfmRequest<RecentTracks>(
+    'user.getLovedTracks',
+    { user: session.name, limit, page: 1 },{ ...session, sk: session.sk },
+  )
+  return data.recenttracks.track
+}
+
+export async function scrobble(
+  session: LastfmSession,
+  input: { artist: string; track: string; album?: string; timestamp?: number },
+) {
+  return lastfmRequest<ScrobbleResult>(
+    'track.scrobble',
+    {
+      artist: input.artist,
+      track: input.track,
+      album: input.album,
+      timestamp: input.timestamp,
+      chosenByUser: 1,
+    },{ ...session, sk: session.sk },
+  )
+}
+
+export async function updateNowPlaying(
+  session: LastfmSession,
+  input: { artist: string; track: string; album?: string; duration?: number },
+) {
+  return lastfmRequest<NowPlayingResult>(
+    'track.updateNowPlaying',
+    {
+      artist: input.artist,
+      track: input.track,
+      album: input.album,
+      duration: input.duration,
+    },{ ...session, sk: session.sk },
+  )
+}
+
+export async function setLove(
+  session: LastfmSession,
+  input: { artist: string; track: string; loved: boolean },
+) {
+  return lastfmRequest(
+    input.loved ? 'track.love' : 'track.unlove',
+    { artist: input.artist, track: input.track },{ ...session, sk: session.sk },
+  )
+}
+
+export async function searchTrack(
+  session: LastfmSession,
+  query: string,
+  limit = 5,
+) {
+  const data = await lastfmRequest<{
+    results: { trackmatches: { track: (LfTrack & { mbid?: string })[] } }
+  }>(
+    'track.search',
+    { track: query, limit, autocorrect: 1 },
+    { ...session},
+  )
+  return data.results.trackmatches.track
+}
