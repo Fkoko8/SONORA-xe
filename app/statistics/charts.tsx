@@ -1,0 +1,162 @@
+'use client'
+
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+  ZAxis,
+} from 'recharts'
+
+const ACCENT = 'var(--primary)'
+const GRID = 'var(--border)'
+const MUTED = 'var(--muted-foreground)'
+
+const tooltipStyle = {
+  background: 'var(--popover)',
+  border: `1px solid ${GRID}`,
+  borderRadius: '0.75rem',
+  fontSize: '0.75rem',
+  color: 'var(--popover-foreground)',
+}
+
+export function ActivityChart({
+  data,
+}: {
+  data: Array<{ month: string; scrobbles: number }>
+}) {
+  if (data.length === 0) {
+    return <EmptyChart message="Brak scrobble'i w ostatnich 12 miesiącach." />
+  }
+
+  return (
+    <ResponsiveContainer width="100%" height={260}>
+      <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
+        <XAxis dataKey="month" tick={{ fontSize: 11, fill: MUTED }} stroke={GRID} />
+        <YAxis tick={{ fontSize: 11, fill: MUTED }} stroke={GRID} allowDecimals={false} />
+        <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: MUTED }} />
+        <Bar dataKey="scrobbles" name="Scrobble'e" fill={ACCENT} radius={[4, 4, 0, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+export function RatingDistributionChart({
+  data,
+}: {
+  data: Array<{ bucket: number; count: number }>
+}) {
+  if (data.length === 0) {
+    return <EmptyChart message="Żaden album nie ma jeszcze oceny." />
+  }
+
+  const filled = data.map((entry) => ({
+    label: `${entry.bucket}–${entry.bucket + 1}`,
+    count: entry.count,
+  }))
+
+  return (
+    <ResponsiveContainer width="100%" height={240}>
+      <BarChart data={filled} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
+        <XAxis dataKey="label" tick={{ fontSize: 11, fill: MUTED }} stroke={GRID} />
+        <YAxis tick={{ fontSize: 11, fill: MUTED }} stroke={GRID} allowDecimals={false} />
+        <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: MUTED }} />
+        <Bar dataKey="count" name="Albumy" radius={[4, 4, 0, 0]}>
+          {filled.map((entry, index) => (
+            <Cell
+              key={entry.label}
+              // Darker bars towards the top of the scale make the spread readable.
+              fill={ACCENT}
+              fillOpacity={0.35 + (index / Math.max(filled.length - 1, 1)) * 0.65}
+            />
+          ))}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+export function GenreChart({
+  data,
+}: {
+  data: Array<{ genre: string; plays: number; albums: number }>
+}) {
+  if (data.length === 0) {
+    return <EmptyChart message="Brak albumów z gatunkiem." />
+  }
+
+  return (
+    <ResponsiveContainer width="100%" height={Math.max(240, data.length * 34)}>
+      <BarChart data={data} layout="vertical" margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke={GRID} horizontal={false} />
+        <XAxis type="number" tick={{ fontSize: 11, fill: MUTED }} stroke={GRID} allowDecimals={false} />
+        <YAxis
+          type="category"
+          dataKey="genre"
+          width={110}
+          tick={{ fontSize: 11, fill: MUTED }}
+          stroke={GRID}
+        />
+        <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: MUTED }} />
+        <Bar dataKey="plays" name="Odsłuchy" fill={ACCENT} radius={[0, 4, 4, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+export function RatingVsPlaysChart({
+  data,
+}: {
+  data: Array<{ title: string; artist: string; rating: number; plays: number }>
+}) {
+  if (data.length === 0) {
+    return <EmptyChart message="Potrzebne są albumy z oceną i co najmniej jednym odsłuchem." />
+  }
+
+  return (
+    <ResponsiveContainer width="100%" height={280}>
+      <ScatterChart margin={{ top: 8, right: 16, bottom: 8, left: -20 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
+        <XAxis
+          type="number"
+          dataKey="rating"
+          name="Ocena"
+          domain={[1, 10]}
+          tick={{ fontSize: 11, fill: MUTED }}
+          stroke={GRID}
+        />
+        <YAxis
+          type="number"
+          dataKey="plays"
+          name="Odsłuchy"
+          tick={{ fontSize: 11, fill: MUTED }}
+          stroke={GRID}
+          allowDecimals={false}
+        />
+        <ZAxis range={[60, 60]} />
+        <Tooltip
+          contentStyle={tooltipStyle}
+          labelStyle={{ color: MUTED }}
+          cursor={{ strokeDasharray: '3 3', stroke: GRID }}
+        />
+        <Scatter data={data} fill={ACCENT} fillOpacity={0.75} />
+      </ScatterChart>
+    </ResponsiveContainer>
+  )
+}
+
+function EmptyChart({ message }: { message: string }) {
+  return (
+    <div className="flex h-[200px] items-center justify-center rounded-xl border border-dashed border-border/70 px-4 text-center text-sm text-muted-foreground">
+      {message}
+    </div>
+  )
+}

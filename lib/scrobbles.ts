@@ -1,0 +1,299 @@
+import { asUser, asUserOne, q } from '@/lib/db'
+import { getRecentTracks, type LastfmSession } from '@/lib/lastfm'
+
+export type SyncState = {
+  lastSyncedAt: string | null
+  lastScrobbleUts: number | null
+  totalPlaycount: number | null
+  lastError: string | null
+}
+
+export type SyncResult = {
+  fetched: number
+  inserted: number
+  linked: number
+  reachedKnownPoint: boolean
+  state: SyncState
+}
+
+const PAGE_SIZE = 200
+const MAX_PAGES = 5
+
+export async function getSyncState(username: string): Promise<SyncState> {
+  const row = await asUserOne<Record<string, unknown>>(username, [
+    q(
+      `select last_synced_at, last_scrobble_uts, total_playcount, last_error
+       from public.sync_state where username = $1`,
+      [username],
+    ),
+  ])
+
+  return {
+    lastSyncedAt: (row?.last_synced_at as string) ?? null,
+    lastScrobbleUts: row?.last_scrobble_uts ? Number(row.last_scrobble_uts) : null,
+    totalPlaycount: row?.total_playcount ? Number(row.total_playcount) : null,
+    lastError: (row?.last_error as string) ?? null,
+  }
+}
+
+/**
+ * Incremental sync: walks backwards through recent tracks and stops as soon as
+ * a page contains nothing newer than the last stored scrobble.
+ *
+ * Play counts are derived from scrobbles, but rating, review, status and notes
+ * are never touched — those belong to the user. A single scrobble also never
+ * flips an album to "listened".
+ */
+export async function syncScrobbles(
+  session: LastfmSession,
+  totalPlaycount?: number,
+): Promise<SyncResult> {
+  const username = session.name
+  const state = await getSyncState(username)
+  const knownUts = state.lastScrobbleUts ?? 0
+
+  let fetched = 0
+  let inserted = 0
+  let newestUts = knownUts
+  let reachedKnownPoint = false
+  const pages: Array<{ uts: number; artist: string; track: string; album: string | null }> = []
+
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const recent = await getRecentTracks(session, PAGE_SIZE, page)
+    const tracks = recent.track ?? []
+    if (tracks.length === 0) {
+      reachedKnownPoint = true
+      break
+    }
+
+    let newOnThisPage = 0
+    for (const track of tracks) {
+      // "Now playing" entries have no timestamp and are not scrobbles yet.
+      if (track['@attr']?.nowplaying === 'true' || !track.date?.uts) continue
+
+      const uts = Number(track.date.uts)
+      if (!Number.isFinite(uts)) continue
+
+      fetched += 1
+      newestUts = Math.max(newestUts, uts)
+      if (uts <= knownUts) continue
+
+      newOnThisPage += 1
+      pages.push({
+        uts,
+        artist: track.artist?.name ?? 'Nieznany wykonawca',
+        track: track.name,
+        album: track.album?.name ?? null,
+      })
+    }
+
+    if (newOnThisPage === 0 || tracks.length < PAGE_SIZE) {
+      reachedKnownPoint = true
+      break
+    }
+  }
+
+  if (pages.length > 0) {
+    // `on conflict do nothing` is what makes re-syncing idempotent. Rows are
+    // sent in chunks because a single HTTP transaction has a practical size
+    // limit and a first-time sync can cover hundreds of scrobbles.
+    const CHUNK = 150
+    const statements = pages.map((entry) =>
+      q(
+        `insert into public.scrobbles (username, uts, artist, album, track)
+         values ($1, $2, $3, $4, $5)
+         on conflict (username, uts, artist, track) do nothing
+         returning id`,
+        [username, entry.uts, entry.artist, entry.album, entry.track],
+      ),
+    )
+
+    for (let start = 0; start < statements.length; start += CHUNK) {
+      const results = await asUser(username, statements.slice(start, start + CHUNK))
+      inserted += results.filter((rows) => rows.length > 0).length
+    }
+  }
+
+  const linked = await linkScrobbles(username)
+
+  const row = await asUserOne<Record<string, unknown>>(username, [
+    q(
+      `insert into public.sync_state (username, last_synced_at, last_scrobble_uts, total_playcount, last_error)
+       values ($1, now(), $2, $3, null)
+       on conflict (username) do update set
+         last_synced_at = now(),
+         last_scrobble_uts = greatest(public.sync_state.last_scrobble_uts, excluded.last_scrobble_uts),
+         total_playcount = coalesce(excluded.total_playcount, public.sync_state.total_playcount),
+         last_error = null,
+         updated_at = now()
+       returning last_synced_at, last_scrobble_uts, total_playcount, last_error`,
+      [username, newestUts || null, totalPlaycount ?? null],
+    ),
+  ])
+
+  return {
+    fetched,
+    inserted,
+    linked,
+    reachedKnownPoint,
+    state: {
+      lastSyncedAt: (row?.last_synced_at as string) ?? null,
+      lastScrobbleUts: row?.last_scrobble_uts ? Number(row.last_scrobble_uts) : null,
+      totalPlaycount: row?.total_playcount ? Number(row.total_playcount) : null,
+      lastError: null,
+    },
+  }
+}
+
+export async function recordSyncError(username: string, message: string) {
+  await asUser(username, [
+    q(
+      `insert into public.sync_state (username, last_error) values ($1, $2)
+       on conflict (username) do update set last_error = $2, updated_at = now()`,
+      [username, message.slice(0, 500)],
+    ),
+  ])
+}
+
+/**
+ * Attaches scrobbles to library albums by artist+album name and refreshes the
+ * derived play counters. Only `played_count` and `last_played_at` are written.
+ */
+export async function linkScrobbles(username: string, albumId?: string) {
+  const params: unknown[] = []
+  const albumFilter = albumId ? (params.push(albumId), ` and a.id = $${params.length}`) : ''
+
+  const [linkRows, countRows] = await asUser(username, [
+    q(
+      `update public.scrobbles s
+       set album_id = a.id
+       from public.albums a
+       where s.album_id is null
+         and s.album is not null
+         and lower(s.artist) = lower(a.artist)
+         and lower(s.album) = lower(a.title)${albumFilter}
+       returning s.id`,
+      params,
+    ),
+    q(
+      `update public.albums a
+       set played_count = coalesce(agg.n, 0),
+           last_played_at = agg.last_uts,
+           updated_at = now()
+       from (
+         select album_id, count(*)::int as n, to_timestamp(max(uts)) as last_uts
+         from public.scrobbles
+         where album_id is not null
+         group by album_id
+       ) agg
+       where a.id = agg.album_id
+         and (a.played_count is distinct from agg.n or a.last_played_at is distinct from agg.last_uts)
+       returning a.id`,
+      [],
+    ),
+  ])
+
+  return (linkRows as unknown[]).length + (countRows as unknown[]).length
+}
+
+export type ListeningActivityPoint = { month: string; scrobbles: number }
+
+export async function getMonthlyActivity(username: string, months = 12) {
+  const [rows] = await asUser(username, [
+    q(
+      `select to_char(to_timestamp(uts) at time zone 'UTC', 'YYYY-MM') as month,
+              count(*)::int as scrobbles
+       from public.scrobbles
+       where uts >= extract(epoch from (now() - ($1 || ' months')::interval))::bigint
+       group by month order by month asc`,
+      [String(months)],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    month: String(row.month),
+    scrobbles: Number(row.scrobbles ?? 0),
+  })) satisfies ListeningActivityPoint[]
+}
+
+export async function getTopScrobbledArtists(username: string, limit = 10) {
+  const [rows] = await asUser(username, [
+    q(
+      `select artist, count(*)::int as scrobbles
+       from public.scrobbles group by artist
+       order by scrobbles desc, lower(artist) asc limit $1`,
+      [limit],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    artist: String(row.artist),
+    scrobbles: Number(row.scrobbles ?? 0),
+  }))
+}
+
+export async function getTopScrobbledTracks(username: string, limit = 10) {
+  const [rows] = await asUser(username, [
+    q(
+      `select track, artist, count(*)::int as scrobbles
+       from public.scrobbles group by track, artist
+       order by scrobbles desc, lower(track) asc limit $1`,
+      [limit],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    track: String(row.track),
+    artist: String(row.artist),
+    scrobbles: Number(row.scrobbles ?? 0),
+  }))
+}
+
+export async function getRecentScrobbles(username: string, limit = 12) {
+  const [rows] = await asUser(username, [
+    q(
+      `select s.id, s.uts, s.artist, s.album, s.track, s.album_id, a.cover_url
+       from public.scrobbles s
+       left join public.albums a on a.id = s.album_id
+       order by s.uts desc limit $1`,
+      [limit],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    uts: Number(row.uts),
+    artist: String(row.artist),
+    album: (row.album as string) ?? null,
+    track: String(row.track),
+    albumId: (row.album_id as string) ?? null,
+    coverUrl: (row.cover_url as string) ?? null,
+  }))
+}
+
+/** Individual scrobbles linked to one album, newest first. */
+export async function getAlbumListeningHistory(username: string, albumId: string, limit = 20) {
+  const [rows] = await asUser(username, [
+    q(
+      `select id, uts, track from public.scrobbles
+       where album_id = $1 order by uts desc limit $2`,
+      [albumId, limit],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    uts: Number(row.uts),
+    track: String(row.track),
+  }))
+}
+
+/** Track-level play counts for one album, as stored from Last.fm scrobbles. */
+export async function refreshAlbumTrackPlays(username: string, albumId: string) {
+  await asUser(username, [
+    q(
+      `update public.album_tracks t
+       set play_count = coalesce((
+         select count(*)::int from public.scrobbles s
+         where s.album_id = t.album_id and lower(s.track) = lower(t.title)
+       ), 0)
+       where t.album_id = $1`,
+      [albumId],
+    ),
+  ])
+}

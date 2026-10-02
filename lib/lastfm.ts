@@ -278,6 +278,48 @@ export async function setLove(
   )
 }
 
+export type SimilarArtist = { name: string; url: string; image?: LfImage[]; match?: number }
+
+export async function getSimilarArtists(session: LastfmSession, artist: string, limit = 12) {
+  const data = await lastfmRequest<{
+    similarartists: { artist: SimilarArtist[] }
+  }>(
+    'artist.getSimilar',
+    { artist, limit, autocorrect: 1 },
+    { ...session, sk: session.sk },
+  )
+  return data.similarartists?.artist ?? []
+}
+
+export async function searchArtist(session: LastfmSession, artist: string, limit = 8) {
+  const data = await lastfmRequest<{
+    results: { artistmatches: { artist: SimilarArtist[] } }
+  }>('artist.search', { artist, limit }, { ...session })
+  return data.results?.artistmatches?.artist ?? []
+}
+
+export async function getArtistTopAlbums(session: LastfmSession, artist: string, limit = 6) {
+  const data = await lastfmRequest<{
+    topalbums: { album: Array<TopItem<LfAlbum>> }
+  }>('artist.getTopAlbums', { artist, limit, autocorrect: 1 }, { ...session })
+  return data.topalbums?.album ?? []
+}
+
+/** Popular albums for a genre tag — the backbone of genre-based discovery. */
+export async function getTagTopAlbums(session: LastfmSession, tag: string, limit = 12) {
+  const data = await lastfmRequest<{
+    albums: { album: Array<TopItem<LfAlbum> & { artist?: { name?: string } }> }
+  }>('tag.getTopAlbums', { tag, limit }, { ...session })
+  return data.albums?.album ?? []
+}
+
+export async function searchAlbum(session: LastfmSession, album: string, limit = 8) {
+  const data = await lastfmRequest<{
+    results: { albummatches: { album: Array<TopItem<LfAlbum>> } }
+  }>('album.search', { album, limit }, { ...session })
+  return data.results?.albummatches?.album ?? []
+}
+
 export async function searchTrack(
   session: LastfmSession,
   query: string,

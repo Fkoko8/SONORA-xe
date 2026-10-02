@@ -4,6 +4,10 @@ import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
+import { getLibraryStats, listAlbums } from '@/lib/albums'
+import { getRecentScrobbles, getSyncState, recordSyncError, syncScrobbles } from '@/lib/scrobbles'
+import { getRecentDraws } from '@/lib/roulette'
+
 import {
   LastfmError,
   authUrl,
@@ -145,6 +149,97 @@ export async function loadDashboard(session: LastfmSession) {
     tracks,
     loved,
     nowPlaying: live,
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Library-side dashboard data                                         */
+/* ------------------------------------------------------------------ */
+
+export type LibraryDashboard = {
+  stats: Awaited<ReturnType<typeof getLibraryStats>> | null
+  recentlyAdded: Awaited<ReturnType<typeof listAlbums>>
+  recentlyPlayed: Awaited<ReturnType<typeof listAlbums>>
+  recentScrobbles: Awaited<ReturnType<typeof getRecentScrobbles>>
+  draws: Awaited<ReturnType<typeof getRecentDraws>>
+  sync: Awaited<ReturnType<typeof getSyncState>>
+  databaseError: string | null
+}
+
+/**
+ * The library half of the dashboard. A missing or unreachable database is
+ * reported instead of crashing the page, because the Last.fm panel above it
+ * still works without one.
+ */
+export async function loadLibraryDashboard(session: LastfmSession): Promise<LibraryDashboard> {
+  try {
+    const [stats, recentlyAdded, recentlyPlayed, recentScrobbles, draws, sync] = await Promise.all([
+      getLibraryStats(session.name),
+      listAlbums(session.name, { sort: 'recent', limit: 6 }),
+      listAlbums(session.name, { sort: 'plays', limit: 6 }),
+      getRecentScrobbles(session.name, 8),
+      getRecentDraws(session.name, 5),
+      getSyncState(session.name),
+    ])
+
+    return {
+      stats,
+      recentlyAdded,
+      recentlyPlayed,
+      recentScrobbles,
+      draws,
+      sync,
+      databaseError: null,
+    }
+  } catch (error) {
+    return {
+      stats: null,
+      recentlyAdded: [],
+      recentlyPlayed: [],
+      recentScrobbles: [],
+      draws: [],
+      sync: { lastSyncedAt: null, lastScrobbleUts: null, totalPlaycount: null, lastError: null },
+      databaseError: messageFor(error),
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Last.fm sync                                                        */
+/* ------------------------------------------------------------------ */
+
+export type SyncActionState = { error?: string; message?: string }
+
+/** Manual, incremental sync triggered from the dashboard or settings. */
+export async function syncNowAction(
+  _prev: SyncActionState,
+  _formData: FormData,
+): Promise<SyncActionState> {
+  const session = await requireSession()
+
+  try {
+    const user = await getUserInfo(session).catch(() => null)
+    const result = await syncScrobbles(session, Number(user?.playcount ?? 0) || undefined)
+
+    revalidatePath('/dashboard')
+    revalidatePath('/statistics')
+    revalidatePath('/library')
+    revalidatePath('/settings')
+
+    return {
+      message:
+        result.inserted === 0
+          ? 'Brak nowych scrobble\'i — biblioteka jest aktualna.'
+          : `Zsynchronizowano ${result.inserted} nowych scrobble\'i (powiązano ${result.linked} albumów).`,
+    }
+  } catch (error) {
+    const message = messageFor(error)
+    try {
+      await recordSyncError(session.name, message)
+    } catch {
+      // Reporting the sync failure must not itself throw.
+    }
+    return { error: `Synchronizacja nie powiodła się: ${message}` }
   }
 }
 

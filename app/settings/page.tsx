@@ -1,0 +1,154 @@
+import { Database, Music4, Settings as SettingsIcon, Sliders, RefreshCw } from 'lucide-react'
+
+import { disconnectAction, syncNowAction } from '@/app/actions'
+import { SyncButton } from '@/app/dashboard/sync-button'
+import {
+  DataTransferPanel,
+  DisconnectForm,
+  LibraryPreferencesForm,
+  RoulettePreferencesForm,
+} from '@/app/settings/settings-client'
+import { AppNav } from '@/components/app-nav'
+import { getLibraryStats } from '@/lib/albums'
+import { requireSession } from '@/lib/auth'
+import { pickImage, getUserInfo } from '@/lib/lastfm'
+import { getPreferences, DEFAULT_PREFERENCES } from '@/lib/preferences'
+import { getSyncState } from '@/lib/scrobbles'
+import { hasDatabase } from '@/lib/db'
+
+export const dynamic = 'force-dynamic'
+
+function formatDateTime(iso: string | null) {
+  if (!iso) return 'nigdy'
+  return new Date(iso).toLocaleString('pl-PL')
+}
+
+export default async function SettingsPage() {
+  const session = await requireSession()
+
+  const [user, sync, preferences, stats] = await Promise.all([
+    getUserInfo(session).catch(() => null),
+    getSyncState(session.name).catch(() => null),
+    getPreferences(session.name).catch(() => DEFAULT_PREFERENCES),
+    getLibraryStats(session.name).catch(() => null),
+  ])
+
+  const syncForm = syncNowAction.bind(null, {})
+  const connected = Boolean(user)
+
+  return (
+    <>
+      <AppNav username={session.name} />
+      <main className="mx-auto max-w-5xl px-6 py-8">
+        <header>
+          <h1 className="font-display flex items-center gap-2 text-3xl font-semibold tracking-tight">
+            <SettingsIcon className="size-7 text-primary" />
+            Ustawienia
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Konto, synchronizacja i preferencje biblioteki.
+          </p>
+        </header>
+
+        <section className="mt-8 rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
+          <h2 className="font-display flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <Music4 className="size-4 text-primary" />
+            Połączenie z Last.fm
+          </h2>
+
+          <div className="mt-4 flex flex-wrap items-center gap-5">
+            {user && pickImage(user.image, 'extralarge') ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={pickImage(user.image, 'extralarge')}
+                alt={session.name}
+                className="size-16 rounded-full border border-border object-cover"
+              />
+            ) : (
+              <div className="flex size-16 items-center justify-center rounded-full bg-muted">
+                <Music4 className="size-6 text-muted-foreground" />
+              </div>
+            )}
+
+            <div className="min-w-[220px] flex-1">
+              <p className="font-display text-lg font-semibold tracking-tight">
+                {user?.realname ?? session.name}
+              </p>
+              <p className="text-sm text-muted-foreground">@{session.name}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {stats ? `${stats.totalScrobbles.toLocaleString('pl-PL')} scrobble'i w bazie` : ''}
+              </p>
+            </div>
+
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
+                connected
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                  : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+              }`}
+            >
+              <span
+                className={`size-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400'}`}
+              />
+              {connected ? 'Połączono' : 'Brak odpowiedzi Last.fm'}
+            </span>
+          </div>
+
+          <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+            <div className="rounded-xl border border-border/60 bg-background/40 px-4 py-3">
+              <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <RefreshCw className="size-3.5" />
+                Ostatnia synchronizacja
+              </dt>
+              <dd className="mt-0.5">{formatDateTime(sync?.lastSyncedAt ?? null)}</dd>
+            </div>
+            <div className="rounded-xl border border-border/60 bg-background/40 px-4 py-3">
+              <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Database className="size-3.5" />
+                Stan bazy danych
+              </dt>
+              <dd className="mt-0.5">{hasDatabase() ? 'Połączona (Neon Postgres)' : 'Brak DATABASE_URL'}</dd>
+            </div>
+          </dl>
+
+          {sync?.lastError ? (
+            <p className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
+              Ostatni błąd synchronizacji: {sync.lastError}
+            </p>
+          ) : null}
+
+          <div className="mt-5 flex flex-wrap items-start gap-3">
+            <SyncButton action={syncForm} />
+            <DisconnectForm action={disconnectAction} />
+          </div>
+        </section>
+
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <section className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
+            <h2 className="font-display flex items-center gap-2 text-lg font-semibold tracking-tight">
+              <Sliders className="size-4 text-primary" />
+              Preferencje biblioteki
+            </h2>
+            <div className="mt-4">
+              <LibraryPreferencesForm preferences={preferences} />
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
+            <h2 className="font-display text-lg font-semibold tracking-tight">Preferencje ruletki</h2>
+            <div className="mt-4">
+              <RoulettePreferencesForm preferences={preferences} />
+            </div>
+          </section>
+        </div>
+
+        <section className="mt-6 rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
+          <h2 className="font-display text-lg font-semibold tracking-tight">Import i eksport</h2>
+          <div className="mt-4">
+            <DataTransferPanel username={session.name} />
+          </div>
+        </section>
+      </main>
+    </>
+  )
+}
