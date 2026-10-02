@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 
 import { resolveCredentials } from '@/lib/app-settings'
 import { decryptSecret, encryptSecret } from '@/lib/crypto'
-import { asAccount, asAccountOne, asAnonymous, asSessionTokenOne, q } from '@/lib/db'
+import { asAccount, asAccountOne, asAnonymous, asSessionTokenOne, hasDatabase, q } from '@/lib/db'
 import type { LastfmSession } from '@/lib/lastfm'
 import { hashPassword, verifyPassword } from '@/lib/passwords'
 
@@ -209,6 +209,12 @@ export async function startAccountSession(accountId: string) {
  * the identity for the rest of the work.
  */
 export async function getAccountSession(): Promise<LocalAccount | null> {
+  // No database configured means nobody can be signed in. Resolving the
+  // cookie would only throw, and every page asks for the account before it
+  // decides what to render — so a missing DATABASE_URL would turn the whole
+  // site into a 500 instead of simply showing the signed-out view.
+  if (!hasDatabase()) return null
+
   const store = await cookies()
   const token = store.get(COOKIE_NAME)?.value
   if (!token) return null

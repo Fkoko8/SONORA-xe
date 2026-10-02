@@ -276,8 +276,13 @@ function LibraryHighlights({
 }
 
 export default async function HomePage() {
-  const account = await getAccount()
-  const session = await optionalSession()
+  // The landing page has to survive a database it cannot reach: an unset or
+  // unreachable DATABASE_URL must degrade to the signed-out view, never to a
+  // 500 on the front door.
+  const [account, session] = await Promise.all([
+    getAccount().catch(() => null),
+    optionalSession().catch(() => null),
+  ])
 
   // Two independent sources, deliberately not merged: the first is Last.fm and
   // nothing else, the second is SONORA's own library.
