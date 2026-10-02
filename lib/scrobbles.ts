@@ -1,5 +1,5 @@
 import { asUser, asUserOne, q } from '@/lib/db'
-import { getRecentTracks, type LastfmSession } from '@/lib/lastfm'
+import { getRecentTracks, lfAlbumName, lfArtistName, type LastfmSession } from '@/lib/lastfm'
 
 export type SyncState = {
   lastSyncedAt: string | null
@@ -81,9 +81,9 @@ export async function syncScrobbles(
       newOnThisPage += 1
       pages.push({
         uts,
-        artist: track.artist?.name ?? 'Nieznany wykonawca',
+        artist: lfArtistName(track.artist) ?? 'Nieznany wykonawca',
         track: track.name,
-        album: track.album?.name ?? null,
+        album: lfAlbumName(track.album),
       })
     }
 

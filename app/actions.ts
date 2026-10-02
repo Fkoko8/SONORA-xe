@@ -22,6 +22,7 @@ import {
   getTopTracks,
   getUserInfo,
   exchangeTokenForSession,
+  lfArtistName,
   scrobble,
   searchTrack,
   toScrobbleTime,
@@ -370,7 +371,12 @@ export async function searchAction(
 
   try {
     const matches = await searchTrack(session, query, 5)
-    return { message: matches.map((match) => `${match.artist.name} — ${match.name}`).join(' | ') }
+    // `track.search` returns `artist` as a bare string, unlike the top-* calls.
+    return {
+      message: matches
+        .map((match) => `${lfArtistName(match.artist) ?? 'Nieznany wykonawca'} — ${match.name}`)
+        .join(' | '),
+    }
   } catch (error) {
     return { error: messageFor(error) }
   }

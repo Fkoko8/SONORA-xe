@@ -19,7 +19,7 @@ import { SyncButton } from '@/app/dashboard/sync-button'
 import { AppNav } from '@/components/app-nav'
 import { AlbumCover } from '@/components/albums/album-cover'
 import { requireSession } from '@/lib/auth'
-import { pickImage, type LfTrack } from '@/lib/lastfm'
+import { lfArtistName, pickImage, type LfTrack } from '@/lib/lastfm'
 import { STATUS_LABELS, type Album } from '@/lib/albums'
 
 export const dynamic = 'force-dynamic'
@@ -177,7 +177,9 @@ export default async function DashboardPage() {
               <p className="truncate font-display text-xl font-semibold tracking-tight">
                 {nowPlaying.name}
               </p>
-              <p className="truncate text-sm text-muted-foreground">{nowPlaying.artist.name}</p>
+              <p className="truncate text-sm text-muted-foreground">
+                {lfArtistName(nowPlaying.artist) ?? 'Nieznany wykonawca'}
+              </p>
             </div>
           </section>
         ) : null}
@@ -207,13 +209,13 @@ export default async function DashboardPage() {
             <StatTile
               label="Top album"
               value={albums[0]?.name ?? '—'}
-              hint={albums[0]?.artist ?? undefined}
+              hint={lfArtistName(albums[0]?.artist) ?? undefined}
               icon={Disc3}
             />
             <StatTile
               label="Top utwór"
               value={tracks[0]?.name ?? '—'}
-              hint={tracks[0]?.artist?.name ?? undefined}
+              hint={lfArtistName(tracks[0]?.artist) ?? undefined}
               icon={Music4}
             />
             <StatTile
@@ -454,7 +456,9 @@ export default async function DashboardPage() {
                   >
                     {track.name}
                   </a>
-                  <p className="truncate text-xs text-muted-foreground">{track.artist.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {lfArtistName(track.artist) ?? 'Nieznany wykonawca'}
+                  </p>
                 </div>
                 <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">
                   {track.date?.['#text'] ?? ''}

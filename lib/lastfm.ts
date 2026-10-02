@@ -183,6 +183,37 @@ export function pickImage(
   return images?.find((image) => image.size === size)?.['#text']
 }
 
+/**
+ * Last.fm ships the artist under whichever key the endpoint happens to use:
+ * `name` on the top-* endpoints, `#text` on recent tracks, and a bare string
+ * on album search. Rendering the raw value either crashes React ("Objects are
+ * not valid as a React child") or silently writes "Nieznany wykonawca" into
+ * the database, so every read goes through here.
+ */
+export function lfArtistName(value: unknown): string | null {
+  return firstText(value, ['name', '#text'])
+}
+
+/**
+ * Recent tracks carry the album title under `#text` while the top-* endpoints
+ * use `name`; a null here would leave every synced scrobble without an album.
+ */
+export function lfAlbumName(value: unknown): string | null {
+  return firstText(value, ['#text', 'name'])
+}
+
+function firstText(value: unknown, keys: string[]): string | null {
+  if (typeof value === 'string') return value.trim() || null
+  if (!value || typeof value !== 'object') return null
+
+  const record = value as Record<string, unknown>
+  for (const key of keys) {
+    const candidate = record[key]
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim()
+  }
+  return null
+}
+
 const IMAGE_SIZES: LfImage['size'][] = ['mega', 'extralarge', 'large', 'medium', 'small']
 
 /** The biggest cover Last.fm actually has, falling back down the list. */
@@ -251,11 +282,13 @@ export async function getTopTracks(session: LastfmSession, limit = 12) {
 }
 
 export async function getLovedTracks(session: LastfmSession, limit = 12) {
-  const data = await lastfmRequest<RecentTracks>(
+  // `user.getLovedTracks` answers under `lovedtracks`, not `recenttracks` —
+  // reading the wrong key made the tile show a permanent 0.
+  const data = await lastfmRequest<{ lovedtracks: { track: LfTrack[] } }>(
     'user.getLovedTracks',
     { user: session.name, limit, page: 1 },{ ...session, sk: session.sk },
   )
-  return data.recenttracks.track
+  return data.lovedtracks?.track ?? []
 }
 
 export async function scrobble(

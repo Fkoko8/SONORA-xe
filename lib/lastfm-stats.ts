@@ -4,6 +4,7 @@ import {
   getTopArtists,
   getTopTracks,
   getUserInfo,
+  lfArtistName,
   pickImage,
   type LastfmSession,
   type LfImage,
@@ -52,19 +53,6 @@ export type LastfmHomeStats = {
   recentTotal: number
 }
 
-/**
- * Last.fm shapes `artist` as a bare string on some endpoints and as an object
- * on others, so both are accepted here.
- */
-function artistName(value: unknown): string | null {
-  if (typeof value === 'string') return value
-  if (value && typeof value === 'object' && 'name' in value) {
-    const name = (value as { name?: unknown }).name
-    return typeof name === 'string' ? name : null
-  }
-  return null
-}
-
 function toItem(
   entry: {
     name: string
@@ -77,7 +65,7 @@ function toItem(
 ): LastfmHomeItem {
   return {
     name: entry.name,
-    artist: artistName(entry.artist) ?? fallbackArtist,
+    artist: lfArtistName(entry.artist) ?? fallbackArtist,
     url: entry.url,
     image: pickImage(entry.image, 'large') ?? null,
     playcount: Number(entry.playcount ?? 0),
@@ -100,7 +88,7 @@ export async function getLastfmHomeStats(session: LastfmSession): Promise<Lastfm
 
   const recentTracks: LastfmHomeTrack[] = recent.track.map((track: LfTrack) => ({
     name: track.name,
-    artist: track.artist.name,
+    artist: lfArtistName(track.artist) ?? 'Nieznany wykonawca',
     url: track.url,
     image: pickImage(track.image, 'small') ?? null,
     playedAt: track.date?.['#text'] ?? null,
@@ -118,7 +106,7 @@ export async function getLastfmHomeStats(session: LastfmSession): Promise<Lastfm
       : null,
     topArtists: artists.map((artist) => toItem(artist)),
     topAlbums: albums.map((album) => toItem(album)),
-    topTracks: tracks.map((track) => toItem(track, artistName(track.artist))),
+    topTracks: tracks.map((track) => toItem(track, lfArtistName(track.artist))),
     recent: recentTracks,
     recentTotal: Number(recent['@attr']?.total ?? 0),
   }
