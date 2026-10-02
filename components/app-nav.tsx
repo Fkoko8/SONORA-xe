@@ -11,6 +11,7 @@ import {
   Music4,
   Settings,
   Trophy,
+  UserRound,
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
@@ -23,6 +24,7 @@ const LINKS = [
   { href: '/discover', label: 'Odkrywaj', icon: Compass },
   { href: '/statistics', label: 'Statystyki', icon: BarChart3 },
   { href: '/settings', label: 'Ustawienia', icon: Settings },
+  { href: '/profile', label: 'Profil', icon: UserRound },
 ] as const
 
 export function AppNav({ username }: { username?: string }) {
@@ -62,7 +64,7 @@ export function AppNav({ username }: { username?: string }) {
 
         {username ? (
           <Link
-            href="/settings"
+            href="/profile"
             className="ml-auto hidden text-xs text-muted-foreground transition hover:text-foreground sm:block"
           >
             @{username}

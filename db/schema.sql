@@ -113,6 +113,23 @@ create table if not exists public.preferences (
 );
 
 /* ------------------------------------------------------------------ */
+/* Instance profile                                                    */
+/*                                                                     */
+/* Last.fm application credentials, so the connect screen never has to */
+/* ask for them again. The shared secret is encrypted at rest with     */
+/* AES-256-GCM using a key derived from SESSION_SECRET, and it is only */
+/* ever read on the server — it is never sent to the browser.          */
+/* ------------------------------------------------------------------ */
+
+create table if not exists public.app_settings (
+  id text primary key default 'lastfm',
+  api_key text,
+  api_secret_encrypted text,
+  updated_at timestamptz not null default now(),
+  updated_by text
+);
+
+/* ------------------------------------------------------------------ */
 /* Row Level Security                                                  */
 /*                                                                     */
 /* Why the extra role is required: Neon's default role has             */
@@ -155,6 +172,7 @@ grant select, insert, update, delete on public.roulette_draws to sonora_app;
 grant select, insert, update, delete on public.preferences to sonora_app;
 grant usage, select on all sequences in schema public to sonora_app;
 grant execute on all functions in schema public to sonora_app;
+grant select, insert, update, delete on public.app_settings to sonora_app;
 
 do $$
 declare
@@ -178,3 +196,17 @@ begin
   end loop;
 end
 $$;
+
+/*
+ * app_settings is instance-level configuration, not per-user data, so the
+ * per-username policy does not apply. It is still locked behind RLS: only a
+ * statement that published a non-empty identity may read or write it, which
+ * means an anonymous query (or one that forgot set_config) sees nothing.
+ */
+alter table public.app_settings enable row level security;
+alter table public.app_settings force row level security;
+
+drop policy if exists app_settings_authenticated on public.app_settings;
+create policy app_settings_authenticated on public.app_settings for all
+  using (coalesce(current_setting('app.username', true), '') <> '')
+  with check (coalesce(current_setting('app.username', true), '') <> '');

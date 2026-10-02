@@ -2,7 +2,8 @@ import { headers } from 'next/headers'
 import { ExternalLink, ShieldCheck, Sparkles } from 'lucide-react'
 
 import { ConnectForm } from '@/app/connect/connect-form'
-import { credentialsFromEnv, getSession } from '@/lib/session'
+import { resolveCredentials } from '@/lib/app-settings'
+import { getSession } from '@/lib/session'
 
 export default async function ConnectPage({
   searchParams,
@@ -32,7 +33,8 @@ export default async function ConnectPage({
   }
 
   const { error } = await searchParams
-  const fromEnv = credentialsFromEnv()
+  // Environment first, then the credentials saved through the profile.
+  const { credentials, source } = await resolveCredentials()
   const host = (await headers()).get('x-forwarded-host') ?? (await headers()).get('host')
   const origin =
     process.env.NEXT_PUBLIC_APP_URL ??
@@ -51,15 +53,15 @@ export default async function ConnectPage({
           Podepnij swoje konto Last.fm
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          {fromEnv
-            ? 'Klucze API tej instancji są już ustawione. Zostało jedno kliknięcie — zaloguj się na Last.fm i zezwól na dostęp do swojego profilu.'
-            : 'Aplikacja komunikuje się bezpośrednio z publicznym API Last.fm. Potrzebujesz własnego API Key i Shared Secret — znajdziesz je w panelu API na stronie last.fm po zarejestrowaniu aplikacji.'}
+          {credentials
+            ? 'Klucze API są już zapisane na tym serwerze, więc zostało jedno kliknięcie — zaloguj się na Last.fm i zezwól na dostęp do swojego profilu.'
+            : 'Aplikacja komunikuje się bezpośrednio z publicznym API Last.fm. Wpisz API Key i Shared Secret tylko ten jeden raz — zapamiętamy je w Twoim profilu.'}
         </p>
 
         <div className="mt-7">
           <ConnectForm
-            initialApiKey={fromEnv?.apiKey ?? ''}
-            useEnvCredentials={Boolean(fromEnv)}
+            initialApiKey={credentials?.apiKey ?? ''}
+            hasStoredCredentials={Boolean(credentials)}
           />
         </div>
 
@@ -72,8 +74,9 @@ export default async function ConnectPage({
         <div className="mt-7 space-y-3 border-t border-border/70 pt-6 text-sm text-muted-foreground">
           <p className="flex items-start gap-2">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-            Klucze trafiają wyłącznie do podpisanej, httpOnly ciasteczki w Twojej
-            przeglądarce. Serwer nigdy nie zapisuje ich na dysk.
+            {source === 'env'
+              ? 'Klucze pochodzą ze zmiennych środowiskowych tej instancji i nigdy nie opuszczają serwera.'
+              : 'Sekret jest zapisywany zaszyfrowany (AES-256-GCM) po stronie serwera i nigdy nie trafia do przeglądarki.'}
           </p>
           <p className="flex items-start gap-2">
             <ExternalLink className="mt-0.5 size-4 shrink-0 text-primary" />

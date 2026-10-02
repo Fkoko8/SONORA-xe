@@ -4,7 +4,14 @@ type Client = NeonQueryFunction<false, false>
 
 let client: Client | null = null
 
-/** Lazily created so a missing DATABASE_URL never breaks the build. */
+/**
+ * Raw client on the owner connection.
+ *
+ * WARNING: Neon's owner role has `rolbypassrls`, so queries sent straight
+ * through this client ignore every Row Level Security policy. Application code
+ * must go through `asUser` / `asInstance` instead; this exists only for
+ * migrations and diagnostics.
+ */
 export function sql(): Client {
   const url = process.env.DATABASE_URL
   if (!url) {
@@ -54,6 +61,27 @@ export async function asUser(
   return results.slice(2) as Record<string, unknown>[][]
 }
 
+/**
+ * Identity used for instance-level configuration (the Last.fm app
+ * credentials), which has to be readable *before* anyone is signed in — the
+ * connect screen needs them to start the authorization in the first place.
+ *
+ * It is deliberately not a real Last.fm username, so it can never collide with
+ * a user's own rows, and RLS still applies: without an identity nothing is
+ * visible, which keeps isolation failing closed.
+ */
+export const INSTANCE_IDENTITY = '__sonora_instance__'
+
+export async function asInstance(
+  queries: Query[],
+): Promise<Record<string, unknown>[][]> {
+  return asUser(INSTANCE_IDENTITY, queries)
+}
+
+export async function asInstanceOne<T>(queries: Query[]): Promise<T | null> {
+  return asUserOne<T>(INSTANCE_IDENTITY, queries)
+}
+
 export async function asUserOne<T>(
   username: string,
   queries: Query[],
@@ -62,7 +90,3 @@ export async function asUserOne<T>(
   return (results[0]?.[0] as T) ?? null
 }
 
-/** Escape hatch for admin/migration work that needs the owner connection. */
-export async function ownerQuery(query: Query): Promise<Record<string, unknown>[]> {
-  return (await query) as unknown as Record<string, unknown>[]
-}

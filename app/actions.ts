@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import { getLibraryStats, listAlbums } from '@/lib/albums'
+import { markCredentialsOwner, resolveCredentials, saveCredentials } from '@/lib/app-settings'
 import { getRecentScrobbles, getSyncState, recordSyncError, syncScrobbles } from '@/lib/scrobbles'
 import { getRecentDraws } from '@/lib/roulette'
 
@@ -63,6 +64,16 @@ export async function startAuthAction(
     return { error: 'Klucze Last.fm mają dokładnie 32 znaki. Sprawdź, czy nie wkleiłeś dodatkowej spacji.' }
   }
 
+  // Remembering the credentials here is what removes the form from every
+  // later visit — including on a deployment where no environment variables
+  // are configured.
+  try {
+    await saveCredentials({ apiKey, apiSecret })
+  } catch (error) {
+    // A missing SESSION_SECRET or database must not block the sign-in itself.
+    console.error('[sonora] could not persist Last.fm credentials', error)
+  }
+
   await setPendingCredentials({ apiKey, apiSecret })
   redirect(authUrl(apiKey, `${await appUrl()}/api/lastfm/callback`))
 }
@@ -77,13 +88,16 @@ async function appUrl() {
 }
 
 /** Uses the credentials configured in the environment, so no form is needed. */
-export async function connectWithEnvAction(
+export async function connectWithStoredCredentialsAction(
   _prev: ActionState,
   _formData: FormData,
 ): Promise<ActionState> {
-  const credentials = credentialsFromEnv()
+  const { credentials } = await resolveCredentials()
   if (!credentials) {
-    return { error: 'Brak LASTFM_API_KEY / LASTFM_API_SECRET w środowisku.' }
+    return {
+      error:
+        'Nie znaleziono zapisanych kluczy API. Wpisz je raz poniżej — zapamiętamy je na stałe.',
+    }
   }
 
   await setPendingCredentials(credentials)
@@ -105,6 +119,8 @@ export async function completeAuthAction(token: string): Promise<void> {
 
   const session: LastfmSession = { ...credentials, sk, name: '' }
   const user = await getUserInfo(session).catch(() => null)
+
+  await markCredentialsOwner(user?.name ?? 'unknown').catch(() => {})
 
   await setSession({
     ...session,

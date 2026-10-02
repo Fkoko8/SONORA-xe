@@ -4,7 +4,7 @@ import { useActionState } from 'react'
 import { KeyRound, LoaderCircle, Wand2 } from 'lucide-react'
 
 import {
-  connectWithEnvAction,
+  connectWithStoredCredentialsAction,
   startAuthAction,
   type ActionState,
 } from '@/app/actions'
@@ -13,22 +13,22 @@ const initial: ActionState = {}
 
 export function ConnectForm({
   initialApiKey,
-  useEnvCredentials,
+  hasStoredCredentials,
 }: {
   initialApiKey: string
-  useEnvCredentials: boolean
+  hasStoredCredentials: boolean
 }) {
-  const [envState, envForm, envPending] = useActionState(connectWithEnvAction, initial)
+  const [envState, envForm, envPending] = useActionState(connectWithStoredCredentialsAction, initial)
   const [manualState, manualForm, manualPending] = useActionState(startAuthAction, initial)
 
-  if (useEnvCredentials) {
+  if (hasStoredCredentials) {
     return (
       <form action={envForm} className="space-y-4">
         <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-3">
           <Wand2 className="size-4 shrink-0 text-primary" />
           <p className="text-sm text-muted-foreground">
-            Klucze API są już skonfigurowane w zmiennych środowiskowych tej
-            instancji.
+            Klucze API są już zapisane na tym serwerze — nie musisz ich wpisywać
+            ponownie.
           </p>
         </div>
 
