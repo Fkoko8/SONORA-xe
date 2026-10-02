@@ -388,8 +388,8 @@ export default async function DashboardPage() {
                 <dd>{formatCount(stats?.favoriteAlbums ?? 0)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-muted-foreground">Ostatnia synchronizacja zapisanych</dt>
-                <dd>{formatCount(recentTotal)}</dd>
+                <dt className="text-muted-foreground">Ostatnia synchronizacja bazy</dt>
+                <dd>{formatRelative(sync.lastSyncedAt)}</dd>
               </div>
             </dl>
             <p className="mt-3 text-xs text-muted-foreground">
