@@ -24,6 +24,12 @@ import {
   Star,
   Trophy,
   X,
+  Radio,
+  RefreshCw,
+  ExternalLink,
+  ShieldCheck,
+  Clock3,
+  Unplug,
 } from 'lucide-react'
 
 const albums = [
@@ -42,11 +48,37 @@ const chartData = [
 
 const navItems = [
   { label: 'Dashboard', icon: BarChart3 }, { label: 'My Library', icon: Library }, { label: 'Rankings', icon: Trophy },
-  { label: 'Roulette', icon: Shuffle }, { label: 'Discover', icon: Compass }, { label: 'Statistics', icon: ListMusic },
+  { label: 'Roulette', icon: Shuffle }, { label: 'Discover', icon: Compass }, { label: 'Statistics', icon: ListMusic }, { label: 'Last.fm', icon: Radio },
 ]
 
 function AlbumCover({ album, className = '' }: { album: typeof albums[number]; className?: string }) {
   return <div className={`relative overflow-hidden rounded-xl bg-gradient-to-br ${album.tone} ${className}`}><img src={album.cover} alt={`${album.title} cover`} className="size-full object-cover transition-transform duration-500 group-hover:scale-105" /><div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" /></div>
+}
+
+function LastFmPanel() {
+  const [syncing, setSyncing] = useState(false)
+  const [connected, setConnected] = useState(false)
+
+  function handleSync() {
+    setSyncing(true)
+    window.setTimeout(() => setSyncing(false), 1200)
+  }
+
+  return <div className="mx-auto max-w-[1080px]">
+    <div className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+      <div><p className="mb-2 text-xs font-medium uppercase tracking-[0.16em] text-[#A78BFA]">Integrations</p><h1 className="font-[family-name:var(--font-display)] text-3xl font-medium tracking-[-0.05em] sm:text-[38px]">Last.fm connection<span className="text-[#A78BFA]">.</span></h1><p className="mt-2 max-w-xl text-sm text-[#777580]">Bring your scrobbles into Sonora without giving the frontend access to your API credentials.</p></div>
+      <span className="flex items-center gap-2 text-xs text-[#686771]"><ShieldCheck size={14} className="text-[#A78BFA]" /> Private by default</span>
+    </div>
+    <div className="grid gap-5 lg:grid-cols-[1.35fr_.65fr]">
+      <section className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5 sm:p-7">
+        <div className="flex items-start justify-between gap-4"><div className="flex items-center gap-4"><div className="grid size-12 place-items-center rounded-xl bg-[#D92323] text-white"><Radio size={22} /></div><div><h2 className="font-[family-name:var(--font-display)] text-xl tracking-[-0.03em]">Last.fm</h2><p className="mt-1 text-xs text-[#777580]">Official Web Services API</p></div></div><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${connected ? 'bg-emerald-400/10 text-emerald-300' : 'bg-white/[0.06] text-[#92919A]'}`}>{connected ? 'Connected' : 'Not connected'}</span></div>
+        <div className="mt-8 rounded-xl border border-[#A78BFA]/15 bg-[#A78BFA]/[0.05] p-4"><div className="flex gap-3"><ExternalLink size={16} className="mt-0.5 shrink-0 text-[#C4B5FD]" /><p className="text-xs leading-relaxed text-[#B8B5C0]">Authorization opens Last.fm in a new secure window. Your API secret and session key are handled server-side and are never sent to the browser.</p></div></div>
+        {!connected ? <button onClick={() => setConnected(true)} className="mt-6 flex items-center gap-2 rounded-lg bg-[#A78BFA] px-4 py-2.5 text-xs font-semibold text-[#100C1F] transition-transform hover:scale-[1.02]"><Radio size={15} /> Connect Last.fm</button> : <div className="mt-6 flex flex-wrap gap-3"><button onClick={handleSync} disabled={syncing} className="flex items-center gap-2 rounded-lg bg-[#A78BFA] px-4 py-2.5 text-xs font-semibold text-[#100C1F] disabled:opacity-60"><RefreshCw size={15} className={syncing ? 'animate-spin' : ''} /> {syncing ? 'Syncing…' : 'Sync now'}</button><button onClick={() => setConnected(false)} className="flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2.5 text-xs text-[#92919A] hover:border-white/20 hover:text-white"><Unplug size={15} /> Disconnect</button></div>}
+      </section>
+      <aside className="rounded-2xl border border-white/[0.08] bg-[#121216] p-5 sm:p-7"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#686771]">Sync coverage</p><div className="mt-5 flex flex-col gap-4">{[['Recent tracks','Incremental'],['Top artists','Weekly'],['Top albums','Weekly'],['Listening history','Private']].map(([label, value]) => <div key={label} className="flex items-center justify-between border-b border-white/[0.06] pb-3 last:border-0 last:pb-0"><span className="text-xs text-[#92919A]">{label}</span><span className="text-[10px] font-medium text-[#C4B5FD]">{value}</span></div>)}</div><div className="mt-7 flex items-center gap-2 text-[11px] text-[#686771]"><Clock3 size={14} /> Last sync: not yet</div></aside>
+    </div>
+    <section className="mt-5 grid gap-4 sm:grid-cols-3">{[['0','Scrobbles imported'],['—','Top artist'],['—','Listening streak']].map(([value,label]) => <div key={label} className="rounded-xl border border-white/[0.08] bg-[#121216] p-5"><p className="font-[family-name:var(--font-display)] text-2xl">{value}</p><p className="mt-2 text-xs text-[#686771]">{label}</p></div>)}</section>
+  </div>
 }
 
 export default function Page() {
@@ -67,13 +99,14 @@ export default function Page() {
           <p className={`mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#5F5E68] ${!sidebarOpen && 'sr-only'}`}>Workspace</p>
           {navItems.map(({ label, icon: Icon }) => <button key={label} onClick={() => setActiveNav(label)} aria-label={label} className={`group flex h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors ${activeNav === label ? 'bg-[#A78BFA]/12 text-[#C4B5FD]' : 'text-[#92919A] hover:bg-white/[0.04] hover:text-white'}`}><Icon size={18} strokeWidth={1.8} /><span className={!sidebarOpen ? 'sr-only' : ''}>{label}</span>{activeNav === label && sidebarOpen && <span className="ml-auto size-1.5 rounded-full bg-[#A78BFA]" />}</button>)}
         </nav>
-        <div className="border-t border-white/[0.07] p-3"><button className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-sm text-[#92919A] transition-colors hover:bg-white/[0.04] hover:text-white"><Settings size={18} strokeWidth={1.8} /><span className={!sidebarOpen ? 'sr-only' : ''}>Settings</span></button><div className="mt-4 flex items-center gap-3 rounded-lg px-3 py-2"><div className="grid size-8 shrink-0 place-items-center rounded-full bg-[#312B44] text-xs font-medium text-[#C4B5FD]">AK</div>{sidebarOpen && <div className="min-w-0"><p className="truncate text-xs font-medium">Alex Kim</p><p className="truncate text-[11px] text-[#686771]">Personal account</p></div>}</div></div>
+        <div className="border-t border-white/[0.07] p-3"><button onClick={() => setActiveNav('Last.fm')} className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-sm text-[#92919A] transition-colors hover:bg-white/[0.04] hover:text-white"><Settings size={18} strokeWidth={1.8} /><span className={!sidebarOpen ? 'sr-only' : ''}>Settings</span></button><div className="mt-4 flex items-center gap-3 rounded-lg px-3 py-2"><div className="grid size-8 shrink-0 place-items-center rounded-full bg-[#312B44] text-xs font-medium text-[#C4B5FD]">AK</div>{sidebarOpen && <div className="min-w-0"><p className="truncate text-xs font-medium">Alex Kim</p><p className="truncate text-[11px] text-[#686771]">Personal account</p></div>}</div></div>
       </aside>
 
       <section className={`transition-all duration-300 ${sidebarOpen ? 'lg:pl-[248px]' : 'lg:pl-[76px]'}`}>
         <header className="flex h-20 items-center justify-between border-b border-white/[0.07] px-5 sm:px-8 lg:px-10"><div className="flex items-center gap-3"><button onClick={() => setSidebarOpen(!sidebarOpen)} className="hidden rounded-lg p-2 text-[#92919A] hover:bg-white/[0.05] hover:text-white lg:block" aria-label="Toggle sidebar">{sidebarOpen ? <Menu size={19} /> : <Menu size={19} />}</button><div className="grid size-8 place-items-center rounded-lg bg-[#A78BFA] text-[#100C1F] lg:hidden"><Disc3 size={18} /></div><span className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.04em] lg:hidden">sonora</span><div className="hidden h-5 w-px bg-white/10 sm:block" /><span className="hidden text-xs text-[#686771] sm:block">{activeNav}</span></div><div className="flex items-center gap-2"><div className={`flex items-center overflow-hidden rounded-lg border border-white/[0.07] bg-white/[0.025] transition-all ${searchOpen ? 'w-52' : 'w-10'}`}><button onClick={() => setSearchOpen(!searchOpen)} className="grid size-10 shrink-0 place-items-center text-[#92919A] hover:text-white" aria-label="Search"><Search size={17} /></button>{searchOpen && <input autoFocus placeholder="Search library" className="w-full bg-transparent pr-3 text-xs outline-none placeholder:text-[#5F5E68]" />}</div><button className="hidden size-10 place-items-center rounded-lg text-[#92919A] hover:bg-white/[0.05] hover:text-white sm:grid" aria-label="Add album"><Plus size={18} /></button><div className="grid size-9 place-items-center rounded-full bg-[#312B44] text-[11px] font-medium text-[#C4B5FD] lg:hidden">AK</div></div></header>
 
         <div className="mx-auto max-w-[1440px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
+          {activeNav === 'Last.fm' ? <LastFmPanel /> : <>
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-9 flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><div><p className="mb-2 text-xs font-medium text-[#777580]">{greeting}</p><h1 className="font-[family-name:var(--font-display)] text-3xl font-medium tracking-[-0.05em] sm:text-[38px]">Good morning, Alex<span className="text-[#A78BFA]">.</span></h1><p className="mt-2 text-sm text-[#777580]">Your listening world, beautifully organized.</p></div><button className="flex w-fit items-center gap-2 rounded-lg bg-[#A78BFA] px-4 py-2.5 text-sm font-medium text-[#100C1F] transition-transform hover:scale-[1.02]"><Plus size={16} /> Add album</button></motion.div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">{[['Albums', '128', Library], ['Listened', '86', Play], ['Rated', '74', Star], ['Avg. rating', '8.4', Trophy], ['Favorites', '18', Heart]].map(([label, value, Icon], index) => <motion.div key={label as string} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * .05 }} className="rounded-xl border border-white/[0.07] bg-[#121216] p-4 sm:p-5"><div className="mb-4 flex items-center justify-between"><span className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#686771]">{label as string}</span><Icon size={15} className="text-[#777580]" /></div><p className="font-[family-name:var(--font-display)] text-2xl font-medium tracking-[-0.04em]">{value as string}</p></motion.div>)}</div>
@@ -87,6 +120,7 @@ export default function Page() {
           </div>
 
           <div className="mt-10 rounded-xl border border-white/[0.07] bg-[#121216] p-5 sm:p-6"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div><div className="mb-2 flex items-center gap-2"><Flame size={15} className="text-[#C4B5FD]" /><span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A78BFA]">Your current mood</span></div><h2 className="font-[family-name:var(--font-display)] text-xl tracking-[-0.03em]">A little more intensity?</h2><p className="mt-1 text-xs text-[#777580]">You have 12 albums waiting in your heavy rotation.</p></div><button onClick={() => setFavorite(!favorite)} className={`flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs transition-colors ${favorite ? 'border-[#A78BFA]/30 bg-[#A78BFA]/10 text-[#C4B5FD]' : 'border-white/10 text-[#92919A] hover:border-white/20 hover:text-white'}`}><Heart size={14} fill={favorite ? 'currentColor' : 'none'} /> {favorite ? 'Saved' : 'Explore collection'}</button></div></div>
+          </>}
         </div>
         <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-white/[0.08] bg-[#0D0D10]/95 px-2 pb-2 pt-2 backdrop-blur-lg lg:hidden">{navItems.slice(0, 5).map(({ label, icon: Icon }) => <button key={label} onClick={() => setActiveNav(label)} className={`flex flex-col items-center gap-1 py-1.5 text-[10px] ${activeNav === label ? 'text-[#C4B5FD]' : 'text-[#686771]'}`}><Icon size={17} /><span>{label === 'Dashboard' ? 'Home' : label.split(' ')[0]}</span></button>)}</nav>
       </section>
