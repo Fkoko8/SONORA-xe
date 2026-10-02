@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState } from 'react'
-import { Check, Database, Download, LoaderCircle, LogOut, RotateCcw, Save, Upload } from 'lucide-react'
+import { Check, Database, Download, LoaderCircle, LogOut, Radio, RotateCcw, Save, Upload } from 'lucide-react'
 
 import type { SyncActionState } from '@/app/actions'
 import {
@@ -9,6 +9,7 @@ import {
   resetPreferencesAction,
   saveLibraryPreferencesAction,
   saveRouletteFiltersAction,
+  matchLastfmAction,
   seedCatalogueAction,
   type SettingsState,
 } from '@/app/settings/actions'
@@ -237,6 +238,54 @@ export function CataloguePanel({
         <span className="text-xs text-muted-foreground">
           Ponowne dodanie nie nadpisuje Twoich ocen ani notatek.
         </span>
+      </div>
+
+      <Feedback state={state} />
+    </form>
+  )
+}
+
+export function MatchPanel({ unmatched }: { unmatched: number }) {
+  const [state, formAction, pending] = useActionState(matchLastfmAction, initial)
+  const complete = unmatched === 0
+
+  return (
+    <form action={formAction} className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 ${
+            complete
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+              : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+          }`}
+        >
+          <span
+            className={`size-1.5 rounded-full ${complete ? 'bg-emerald-400' : 'bg-amber-400'}`}
+          />
+          {complete ? 'Kompletne' : `${unmatched} albumów bez danych`}
+        </span>
+      </div>
+
+      <p className="text-sm text-muted-foreground">
+        Albumy dostają prawdziwe dane z Last.fm: okładkę, identyfikator MusicBrainz, rok
+        wydania i liczbę utworów. Dopasowanie działa partiami po 12 — kliknij tyle razy, ile
+        trzeba. Gatunek i kategoria pozostają takie, jak je wpisałeś.
+      </p>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={pending || complete}
+          className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/85 disabled:opacity-60"
+        >
+          {pending ? (
+            <LoaderCircle className="size-4 animate-spin" />
+          ) : (
+            <Radio className="size-4" />
+          )}
+          {complete ? 'Wszystko dopasowane' : 'Dopasuj z Last.fm'}
+        </button>
+        {state.message ? <span className="text-xs text-muted-foreground">{state.message}</span> : null}
       </div>
 
       <Feedback state={state} />

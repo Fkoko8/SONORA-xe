@@ -99,6 +99,120 @@ export async function searchReleaseGroups(query: string, limit = 12): Promise<Mb
   })
 }
 
+export type ResolvedRelease = {
+  /** The release *group* id — what the library stores and what CAA expects. */
+  releaseGroupMbid: string
+  title: string
+  year: number | null
+  releaseDate: string | null
+  country: string | null
+}
+
+type MbReleaseLookupResponse = {
+  id?: string
+  title?: string
+  date?: string
+  country?: string
+  'release-group'?: {
+    id?: string
+    title?: string
+    'first-release-date'?: string
+    'primary-type'?: string
+  }
+}
+
+/**
+ * Last.fm hands out the id of a concrete **release**, not of a release group,
+ * and its `album.getInfo` carries no release date at all. One lookup of that
+ * release therefore resolves both open questions: the year, and the
+ * release-group id the rest of the library is keyed on.
+ *
+ * Returns null for an id MusicBrainz does not know, which is not an error —
+ * plenty of Last.fm albums predate their MusicBrainz entry.
+ */
+export async function resolveRelease(releaseMbid: string): Promise<ResolvedRelease | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(releaseMbid)) return null
+
+  try {
+    const data = await mbFetch<MbReleaseLookupResponse>(
+      `/release/${releaseMbid}?inc=release-groups&fmt=json`,
+    )
+    if (!data?.id) return null
+
+    const group = data['release-group']
+    const date = group?.['first-release-date'] ?? data.date ?? null
+
+    return {
+      releaseGroupMbid: group?.id ?? data.id,
+      title: group?.title ?? data.title ?? '',
+      year: date ? Number(String(date).slice(0, 4)) || null : null,
+      releaseDate: date,
+      country: data.country ?? null,
+    }
+  } catch {
+    // A missing release must not abort a matching run.
+    return null
+  }
+}
+
+/**
+ * Titles are compared loosely but predictably: MusicBrainz writes "Tiny Music…"
+ * where a catalogue writes "Tiny Music...", and punctuation should not decide
+ * whether two spellings are the same album.
+ */
+function normalizeTitle(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/\u2026/g, '...')
+    .replace(/[''`]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Fallback for albums Last.fm knows but MusicBrainz has not linked: searches by
+ * artist and title and returns the exact-looking album matches, so a missing
+ * release does not leave the row permanently empty.
+ */
+export async function searchExactReleaseGroups(
+  artist: string,
+  title: string,
+): Promise<ResolvedRelease[]> {
+  const trimmedArtist = artist.trim()
+  const trimmedTitle = title.trim()
+  if (!trimmedArtist || !trimmedTitle) return []
+
+  try {
+    const params = new URLSearchParams({
+      query: `releasegroup:"${trimmedTitle}" AND artist:"${trimmedArtist}"`,
+      fmt: 'json',
+      limit: '5',
+    })
+
+    const data = await mbFetch<MbSearchResponse>(`/release-group?${params.toString()}`)
+    const normalizedTitle = normalizeTitle(trimmedTitle)
+
+    return (data['release-groups'] ?? [])
+      .filter((group) => {
+        // `releasegroup:"…"` is a fuzzy match, so the title is compared here.
+        const candidate = normalizeTitle(group.title ?? '')
+        return candidate === normalizedTitle || candidate.includes(normalizedTitle)
+      })
+      .map((group) => {
+        const date = group['first-release-date'] ?? null
+        return {
+          releaseGroupMbid: group.id,
+          title: group.title ?? '',
+          year: date ? Number(date.slice(0, 4)) || null : null,
+          releaseDate: date,
+          country: null,
+        }
+      })
+  } catch {
+    return []
+  }
+}
+
 type MbReleaseResponse = {
   releases?: Array<{
     id: string

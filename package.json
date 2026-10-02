@@ -10,6 +10,7 @@
     "db:migrate": "node scripts/migrate.mjs",
     "db:verify-rls": "node scripts/verify-rls.mjs",
     "roulette:seed": "node scripts/seed-roulette.mjs",
+    "match:lastfm": "node scripts/match-lastfm.mjs",
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {

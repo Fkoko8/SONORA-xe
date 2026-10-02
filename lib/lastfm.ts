@@ -118,7 +118,11 @@ export async function exchangeTokenForSession(
 /* Data shapes                                                          */
 /* ------------------------------------------------------------------ */
 
-export type LfImage = { '#text': string; size: 'small' | 'medium' | 'large' | 'extralarge' }
+export type LfImage = {
+  '#text': string
+  /** Last.fm also serves `mega`, which the typed docs omit but the API returns. */
+  size: 'small' | 'medium' | 'large' | 'extralarge' | 'mega'
+}
 
 export type LfArtist = { name: string; mbid?: string; url: string; image?: LfImage[] }
 export type LfAlbum = { name: string; artist: string; url: string; image?: LfImage[] }
@@ -172,6 +176,18 @@ export function pickImage(
   size: LfImage['size'] = 'large',
 ) {
   return images?.find((image) => image.size === size)?.['#text']
+}
+
+const IMAGE_SIZES: LfImage['size'][] = ['mega', 'extralarge', 'large', 'medium', 'small']
+
+/** The biggest cover Last.fm actually has, falling back down the list. */
+export function pickLargestImage(images: LfImage[] | undefined) {
+  if (!images?.length) return null
+  for (const size of IMAGE_SIZES) {
+    const found = images.find((image) => image.size === size && image['#text'])
+    if (found) return found['#text']
+  }
+  return null
 }
 
 export function toScrobbleTime(value: string | number | Date) {
@@ -318,6 +334,61 @@ export async function searchAlbum(session: LastfmSession, album: string, limit =
     results: { albummatches: { album: Array<TopItem<LfAlbum>> } }
   }>('album.search', { album, limit }, { ...session })
   return data.results?.albummatches?.album ?? []
+}
+
+/* ------------------------------------------------------------------ */
+/* Album lookup                                                        */
+/* ------------------------------------------------------------------ */
+
+export type AlbumInfo = {
+  name: string
+  artist: string
+  mbid: string | null
+  coverUrl: string | null
+  trackCount: number
+  tags: string[]
+}
+
+type AlbumInfoResponse = {
+  album: {
+    name: string
+    artist: string
+    mbid?: string
+    image?: LfImage[]
+    tags?: { tag: Array<{ name: string }> }
+    tracks?: { track: unknown[] }
+  }
+}
+
+/**
+ * The canonical Last.fm record for one album: cover, MusicBrainz id, tracklist
+ * size and tags. Note that `album.getInfo` carries **no release date**, so the
+ * year has to come from MusicBrainz once the id is known.
+ *
+ * Error 6 means Last.fm has no album under that name — callers treat it as
+ * "not matched" rather than as a failure.
+ */
+export async function getAlbumInfo(
+  credentials: LastfmCredentials,
+  artist: string,
+  album: string,
+): Promise<AlbumInfo> {
+  const data = await lastfmRequest<AlbumInfoResponse>(
+    'album.getInfo',
+    { artist, album, autocorrect: 1 },
+    { ...credentials },
+  )
+
+  const record = data.album
+
+  return {
+    name: record.name,
+    artist: record.artist,
+    mbid: record.mbid || null,
+    coverUrl: pickLargestImage(record.image),
+    trackCount: record.tracks?.track?.length ?? 0,
+    tags: record.tags?.tag?.map((tag) => tag.name) ?? [],
+  }
 }
 
 export async function searchTrack(

@@ -3,7 +3,7 @@
   "note": "Katalog ruletki SONORA. Każdy album należy do jednej puli losowania („Rock”); pole „genre” jest wyłącznie opisowe i nigdy nie tworzy osobnej puli.",
   "albums": [
     { "artist": "Temple of the Dog", "title": "Temple of the Dog", "genre": "Grunge" },
-    { "artist": "Soundgarden", "title": "Supernormal", "genre": "Grunge" },
+    { "artist": "Soundgarden", "title": "Superunknown", "genre": "Grunge" },
     { "artist": "Soundgarden", "title": "Badmotorfinger", "genre": "Grunge" },
     { "artist": "Soundgarden", "title": "Down on the Upside", "genre": "Grunge" },
     { "artist": "Soundgarden", "title": "Louder Than Love", "genre": "Grunge" },

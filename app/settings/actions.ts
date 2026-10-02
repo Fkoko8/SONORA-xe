@@ -13,8 +13,9 @@ import {
   type RouletteFilters,
   type RouletteScope,
 } from '@/lib/preferences'
+import { resolveCredentials } from '@/lib/app-settings'
 import { seedRockCatalogue } from '@/lib/rock-catalogue'
-
+import { MATCH_BATCH_SIZE, matchAlbumsWithLastfm } from '@/lib/album-match'
 export type SettingsState = { error?: string; message?: string }
 
 const preferencesSchema = z.object({
@@ -225,6 +226,56 @@ export async function importDataAction(
 
   return {
     message: `Zaimportowano ${imported} albumów, pominięto ${skipped} (duplikaty lub błędy).`,
+  }
+}
+
+/**
+ * Matches the next batch of albums against Last.fm. Batched on purpose: each
+ * match is two rate-limited HTTP calls, and one request has to finish long
+ * before the platform's function timeout.
+ */
+export async function matchLastfmAction(
+  _prev: SettingsState,
+  _formData: FormData,
+): Promise<SettingsState> {
+  const session = await requireSession()
+
+  const { credentials } = await resolveCredentials()
+  if (!credentials) {
+    return { error: 'Najpierw zapisz klucze API Last.fm (Profil → Poświadczenia API).' }
+  }
+
+  try {
+    // Album rows are keyed by the Last.fm login, which is exactly what the
+    // session resolves to for the signed-in account.
+    const result = await matchAlbumsWithLastfm(session.name, credentials, {
+      limit: MATCH_BATCH_SIZE,
+    })
+
+    if (result.scanned === 0) {
+      return { message: 'Wszystkie albumy mają już dane z Last.fm.' }
+    }
+
+    revalidatePath('/library')
+    revalidatePath('/dashboard')
+    revalidatePath('/settings')
+
+    const parts = [`Dopasowano ${result.matched} z ${result.scanned} albumów.`]
+    if (result.missing > 0) parts.push(`${result.missing} nie znaleziono w Last.fm`)
+    if (result.failed > 0) parts.push(`${result.failed} błędów`)
+
+    const missing = result.results
+      .filter((entry) => entry.outcome !== 'matched')
+      .slice(0, 3)
+      .map((entry) => `${entry.artist} — ${entry.title}`)
+
+    return {
+      message: missing.length > 0 ? `${parts.join(' · ')}. Np. ${missing.join('; ')}` : parts.join(' · '),
+    }
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : 'Nie udało się dopasować albumów.',
+    }
   }
 }
 

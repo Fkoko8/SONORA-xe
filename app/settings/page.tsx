@@ -1,4 +1,4 @@
-import { Database, Dices, Music4, Settings as SettingsIcon, Sliders, RefreshCw } from 'lucide-react'
+import { Database, Dices, Link2, Music4, Settings as SettingsIcon, Sliders, RefreshCw } from 'lucide-react'
 
 import { disconnectAction, syncNowAction } from '@/app/actions'
 import { SyncButton } from '@/app/dashboard/sync-button'
@@ -7,12 +7,14 @@ import {
   DataTransferPanel,
   DisconnectForm,
   LibraryPreferencesForm,
+  MatchPanel,
   RoulettePreferencesForm,
 } from '@/app/settings/settings-client'
 import { AppNav } from '@/components/app-nav'
 import { countAlbums, getLibraryStats } from '@/lib/albums'
 import { requireSession } from '@/lib/auth'
 import { pickImage, getUserInfo } from '@/lib/lastfm'
+import { countUnmatched } from '@/lib/album-match'
 import { getPreferences, DEFAULT_PREFERENCES } from '@/lib/preferences'
 import {
   ROCK_CATALOGUE_SIZE,
@@ -32,12 +34,13 @@ function formatDateTime(iso: string | null) {
 export default async function SettingsPage() {
   const session = await requireSession()
 
-  const [user, sync, preferences, stats, rockCount] = await Promise.all([
+  const [user, sync, preferences, stats, rockCount, unmatched] = await Promise.all([
     getUserInfo(session).catch(() => null),
     getSyncState(session.name).catch(() => null),
     getPreferences(session.name).catch(() => DEFAULT_PREFERENCES),
     getLibraryStats(session.name).catch(() => null),
     countAlbums(session.name, { category: ROCK_CATEGORY }).catch(() => 0),
+    countUnmatched(session.name).catch(() => 0),
   ])
 
   const syncForm = syncNowAction.bind(null, {})
@@ -161,6 +164,16 @@ export default async function SettingsPage() {
               inLibrary={rockCount}
               genreCount={ROCK_GENRE_COUNT}
             />
+          </div>
+        </section>
+
+        <section className="mt-6 rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
+          <h2 className="font-display flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <Link2 className="size-4 text-primary" />
+            Dopasowanie z Last.fm
+          </h2>
+          <div className="mt-4">
+            <MatchPanel unmatched={unmatched} />
           </div>
         </section>
 
