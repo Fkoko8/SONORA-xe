@@ -159,6 +159,11 @@ export type UserInfo = {
     url: string
     image?: LfImage[]
     playcount?: string
+    /**
+     * Note: `user.getInfo` does not return a listener count in JSON format,
+     * only an `age`-style block in some responses — nothing here is invented.
+     */
+    country?: string
     registered?: { unixtime: string; '#text': string }
   }
 }

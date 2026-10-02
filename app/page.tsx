@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Disc3,
   Heart,
+  Library,
   Music4,
   Radio,
   ShieldCheck,
@@ -10,7 +11,10 @@ import {
   TrendingUp,
 } from 'lucide-react'
 
-import { getAccount } from '@/lib/auth'
+import { AlbumCover } from '@/components/albums/album-cover'
+import { getAccount, optionalSession } from '@/lib/auth'
+import { listAlbums, STATUS_LABELS, type Album } from '@/lib/albums'
+import { getLastfmHomeStats, type LastfmHomeStats } from '@/lib/lastfm-stats'
 
 const features = [
   {
@@ -69,8 +73,220 @@ const steps = [
   },
 ]
 
+function formatCount(value: number) {
+  return new Intl.NumberFormat('pl-PL').format(value)
+}
+
+/**
+ * Every number in this panel comes off the Last.fm API. It is rendered before
+ * any library query and shares nothing with the album tables, so the two can
+ * never be confused for one another.
+ */
+function LastfmPanel({ stats }: { stats: LastfmHomeStats }) {
+  const tiles = [
+    { label: 'Scrobble’e', value: formatCount(stats.playcount), hint: 'od początku konta' },
+    { label: 'Top artysta', value: stats.topArtists[0]?.name ?? '—', hint: 'cały okres' },
+    {
+      label: 'Top album',
+      value: stats.topAlbums[0]?.name ?? '—',
+      hint: stats.topAlbums[0]?.artist ?? null,
+    },
+    { label: 'Top utwór', value: stats.topTracks[0]?.name ?? '—', hint: stats.topTracks[0]?.artist ?? null },
+    { label: 'Konto od', value: stats.joinedYear ? String(stats.joinedYear) : '—', hint: 'rok' },
+    { label: 'Profil', value: `@${stats.username}`, hint: stats.country ?? 'na Last.fm' },
+  ]
+
+  return (
+    <section className="mt-16">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-display text-2xl font-semibold tracking-tight">
+          Twoje statystyki Last.fm
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Wyłącznie dane z Last.fm — biblioteka SONORA nie ma na nie wpływu.
+        </p>
+      </div>
+
+      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {tiles.map((tile) => (
+          <div
+            key={tile.label}
+            className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur"
+          >
+            <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">{tile.label}</p>
+            <p className="font-display mt-2 truncate text-2xl font-semibold tracking-tight">
+              {tile.value}
+            </p>
+            {tile.hint ? (
+              <p className="mt-1 truncate text-sm text-muted-foreground">{tile.hint}</p>
+            ) : null}
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        {(
+          [
+            { label: 'Top artyści', items: stats.topArtists },
+            { label: 'Top albumy', items: stats.topAlbums },
+            { label: 'Top utwory', items: stats.topTracks },
+          ] as const
+        ).map((column) => (
+          <div key={column.label} className="rounded-2xl border border-border/70 bg-card/40 p-5">
+            <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">
+              {column.label}
+            </p>
+            <ul className="mt-3 space-y-1.5">
+              {column.items.slice(0, 5).map((item) => (
+                <li key={`${column.label}-${item.name}`} className="flex items-baseline gap-2">
+                  <span className="truncate text-sm">{item.name}</span>
+                  {item.artist ? (
+                    <span className="truncate text-xs text-muted-foreground">{item.artist}</span>
+                  ) : null}
+                  <span className="ml-auto shrink-0 text-xs text-primary">
+                    {formatCount(item.playcount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 rounded-2xl border border-border/70 bg-card/40 p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">
+            Ostatnie odsłuchy
+          </p>
+          <a
+            href={stats.profileUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs text-primary hover:underline"
+          >
+            Profil na Last.fm
+          </a>
+        </div>
+        <ul className="mt-3 divide-y divide-border/60">
+          {stats.recent.slice(0, 5).map((track, index) => (
+            <li key={`${track.name}-${index}`} className="flex items-center gap-3 py-2">
+              <span className="min-w-0 flex-1 truncate text-sm">{track.name}</span>
+              <span className="shrink-0 truncate text-xs text-muted-foreground">{track.artist}</span>
+              <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">
+                {track.playedAt ?? ''}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  )
+}
+
+function AlbumLine({ album }: { album: Album }) {
+  return (
+    <li className="flex items-center gap-3">
+      <Link href={`/library/${album.id}`} className="shrink-0">
+        <AlbumCover src={album.cover_url} alt={album.title} className="size-10 rounded-lg" />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <Link
+          href={`/library/${album.id}`}
+          className="block truncate text-sm hover:underline"
+        >
+          {album.title}
+        </Link>
+        <p className="truncate text-xs text-muted-foreground">{album.artist}</p>
+      </div>
+      <span className="shrink-0 text-xs text-muted-foreground">{STATUS_LABELS[album.status]}</span>
+    </li>
+  )
+}
+
+/**
+ * SONORA's own library. Deliberately a separate section with its own heading:
+ * these albums exist only here and never feed the Last.fm numbers above.
+ */
+function LibraryHighlights({
+  recentlyAdded,
+  mostPlayed,
+  username,
+}: {
+  recentlyAdded: Album[]
+  mostPlayed: Album[]
+  username: string
+}) {
+  return (
+    <section className="mt-10">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-display flex items-center gap-2 text-2xl font-semibold tracking-tight">
+          <Library className="size-5 text-primary" />
+          Twoja biblioteka SONORA
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Osobna funkcja — te albumy nie wpływają na statystyki Last.fm.
+        </p>
+      </div>
+
+      <div className="mt-5 grid gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-border/70 bg-card/40 p-5">
+          <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">
+            Ostatnio dodane
+          </p>
+          {recentlyAdded.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Biblioteka jest jeszcze pusta.{' '}
+              <Link href="/settings" className="text-primary hover:underline">
+                Dodaj katalog
+              </Link>{' '}
+              albo szukaj albumów w bibliotece.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-2.5">
+              {recentlyAdded.map((album) => (
+                <AlbumLine key={album.id} album={album} />
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-border/70 bg-card/40 p-5">
+          <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">
+            Najczęściej słuchane
+          </p>
+          {mostPlayed.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Brak odtworzeń w bibliotece. Uruchom synchronizację na pulpicie.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-2.5">
+              {mostPlayed.map((album) => (
+                <AlbumLine key={album.id} album={album} />
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <p className="mt-3 text-xs text-muted-foreground">
+        Źródło: baza SONORA dla @{username}. Dane Last.fm są zliczane niezależnie, prosto z API.
+      </p>
+    </section>
+  )
+}
+
 export default async function HomePage() {
   const account = await getAccount()
+  const session = await optionalSession()
+
+  // Two independent sources, deliberately not merged: the first is Last.fm and
+  // nothing else, the second is SONORA's own library.
+  const [lastfm, recentlyAdded, mostPlayed] = await Promise.all([
+    session ? getLastfmHomeStats(session).catch(() => null) : Promise.resolve(null),
+    session ? listAlbums(session.name, { sort: 'recent', limit: 6 }).catch(() => []) : Promise.resolve([]),
+    session ? listAlbums(session.name, { sort: 'plays', limit: 6 }).catch(() => []) : Promise.resolve([]),
+  ])
+
   const ctaHref = account ? '/dashboard' : '/login'
   const ctaLabel = account ? 'Otwórz pulpit' : 'Zaloguj się lub załóż konto'
 
@@ -167,24 +383,36 @@ export default async function HomePage() {
           </p>
         </div>
 
-        <div className="mt-16 grid gap-4 sm:grid-cols-3">
-          {[
-            { label: 'Ostatnie odsłuchy', value: '18', hint: 'najświeższych wpisów' },
-            { label: 'Top artyści', value: '12', hint: 'całego okresu' },
-            { label: 'Ulubione', value: '∞', hint: 'jednym kliknięciem' },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur"
-            >
-              <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">
-                {stat.label}
-              </p>
-              <p className="font-display mt-2 text-3xl font-semibold">{stat.value}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{stat.hint}</p>
-            </div>
-          ))}
-        </div>
+        {lastfm ? (
+          <LastfmPanel stats={lastfm} />
+        ) : (
+          <div className="mt-16 grid gap-4 sm:grid-cols-3">
+            {[
+              { label: 'Ostatnie odsłuchy', hint: 'historia prosto z Twojego profilu' },
+              { label: 'Top artyści', hint: 'z całego okresu' },
+              { label: 'Ulubione', hint: 'jednym kliknięciem' },
+            ].map((stat) => (
+              <div
+                key={stat.label}
+                className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur"
+              >
+                <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">
+                  {stat.label}
+                </p>
+                <p className="font-display mt-2 text-2xl font-semibold tracking-tight">Twoje dane</p>
+                <p className="mt-1 text-sm text-muted-foreground">{stat.hint}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {session ? (
+          <LibraryHighlights
+            recentlyAdded={recentlyAdded}
+            mostPlayed={mostPlayed}
+            username={session.name}
+          />
+        ) : null}
       </section>
 
       <section

@@ -4,7 +4,7 @@ import { ExternalLink, Link2Off, ShieldCheck, Sparkles } from 'lucide-react'
 
 import { ConnectForm } from '@/app/connect/connect-form'
 import { removeLastfmLinkAction } from '@/app/connect/actions'
-import { getLastfmLink } from '@/lib/accounts'
+import { getLastfmLink, getLastfmLinkState } from '@/lib/accounts'
 import { resolveCredentials } from '@/lib/app-settings'
 import { requireAccount } from '@/lib/auth'
 
@@ -24,7 +24,10 @@ export default async function ConnectPage({
 
   const { error } = await searchParams
   const { credentials, source } = await resolveCredentials()
-  const link = await getLastfmLink(account.id)
+  const [link, linkState] = await Promise.all([
+    getLastfmLink(account.id),
+    getLastfmLinkState(account.id),
+  ])
 
   const host = (await headers()).get('x-forwarded-host') ?? (await headers()).get('host')
   const origin =
@@ -88,6 +91,15 @@ export default async function ConnectPage({
         <div className="mt-7">
           <ConnectForm initialApiKey={credentials?.apiKey ?? ''} hasStoredCredentials={Boolean(credentials)} />
         </div>
+
+        {linkState.state === 'unreadable' ? (
+          <p className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
+            Poprzednie połączenie z <span className="font-medium">@{linkState.lastfmUsername}</span>{' '}
+            zapisano przy innym <code className="mx-1 rounded bg-muted px-1 py-0.5 font-mono text-xs">SESSION_SECRET</code>,
+            więc nie da się go odczytać. Zatwierdź dostęp ponownie, a odtworzymy bibliotekę
+            bez utraty danych.
+          </p>
+        ) : null}
 
         {error ? (
           <p className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">

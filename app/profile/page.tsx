@@ -15,7 +15,7 @@ import { CredentialsPanel } from '@/app/profile/credentials-panel'
 import { PasswordPanel } from '@/app/profile/account-panel'
 import { AppNav } from '@/components/app-nav'
 import { getLibraryStats } from '@/lib/albums'
-import { MIN_PASSWORD_LENGTH, getLastfmLink } from '@/lib/accounts'
+import { MIN_PASSWORD_LENGTH, getLastfmLink, getLastfmLinkState } from '@/lib/accounts'
 import { getStoredCredentials, resolveCredentials } from '@/lib/app-settings'
 import { removeLastfmLinkAction } from '@/app/connect/actions'
 import { requireAccount, requireSession } from '@/lib/auth'
@@ -37,13 +37,14 @@ export default async function ProfilePage() {
   const account = await requireAccount()
   const session = await requireSession()
 
-  const [user, stats, sync, stored, resolved, link] = await Promise.all([
+  const [user, stats, sync, stored, resolved, link, linkState] = await Promise.all([
     getUserInfo(session).catch(() => null),
     getLibraryStats(session.name).catch(() => null),
     getSyncState(session.name).catch(() => null),
     getStoredCredentials().catch(() => ({ apiKey: null, updatedAt: null, updatedBy: null })),
     resolveCredentials(),
     getLastfmLink(account.id).catch(() => null),
+    getLastfmLinkState(account.id).catch(() => ({ state: 'none' }) as const),
   ])
 
   const avatar = user ? pickImage(user.image, 'extralarge') : null
@@ -110,13 +111,15 @@ export default async function ProfilePage() {
               <>
                 <Link2Off className="size-4 shrink-0 text-muted-foreground" />
                 <p className="min-w-[200px] flex-1 text-sm text-muted-foreground">
-                  Konto Last.fm nie jest podpięte.
+                  {linkState.state === 'unreadable'
+                    ? `Powiązanie z @${linkState.lastfmUsername} zapisano przy innym SESSION_SECRET i nie da się go odczytać — trzeba zatwierdzić dostęp ponownie.`
+                    : 'Konto Last.fm nie jest podpięte.'}
                 </p>
                 <Link
                   href="/connect"
                   className="inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm transition hover:bg-muted"
                 >
-                  Podepnij
+                  {linkState.state === 'unreadable' ? 'Podepnij ponownie' : 'Podepnij'}
                 </Link>
               </>
             )}

@@ -3,7 +3,9 @@ import {
   Activity,
   BarChart3,
   Compass,
+  Disc3,
   Dices,
+  Heart,
   Library,
   Music4,
   Plus,
@@ -96,7 +98,7 @@ export default async function DashboardPage() {
 
   const { stats, recentlyAdded, recentlyPlayed, recentScrobbles, draws, sync, databaseError } =
     library
-  const { user, recent, artists, recentTotal, nowPlaying } = lastfm
+  const { user, recent, artists, recentTotal, nowPlaying, loved, albums, tracks } = lastfm
 
   const syncForm = syncNowAction.bind(null, {})
 
@@ -180,35 +182,90 @@ export default async function DashboardPage() {
           </section>
         ) : null}
 
-        <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-          <StatTile
-            label="Albumy"
-            value={formatCount(stats?.totalAlbums ?? 0)}
-            hint="w bibliotece"
-            icon={Library}
-          />
-          <StatTile
-            label="Przesłuchane"
-            value={formatCount(stats?.listenedAlbums ?? 0)}
-            icon={Music4}
-          />
-          <StatTile label="Ocenione" value={formatCount(stats?.ratedAlbums ?? 0)} icon={Star} />
-          <StatTile
-            label="Średnia ocena"
-            value={stats?.averageRating ? stats.averageRating.toFixed(2) : '—'}
-            icon={BarChart3}
-          />
-          <StatTile
-            label="Scrobble'e"
-            value={formatCount(stats?.totalScrobbles ?? 0)}
-            hint={`${formatCount(recentTotal)} w historii Last.fm`}
-            icon={Activity}
-          />
-          <StatTile
-            label="Wykonawcy"
-            value={formatCount(stats?.uniqueArtists ?? 0)}
-            icon={Music4}
-          />
+        <section className="mt-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-display text-lg font-semibold tracking-tight">
+              Statystyki Last.fm
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Liczone wyłącznie z API Last.fm — biblioteka nie ma na nie wpływu.
+            </p>
+          </div>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <StatTile
+              label="Scrobble'e"
+              value={formatCount(Number(user?.playcount ?? 0))}
+              hint="od początku konta"
+              icon={Activity}
+            />
+            <StatTile
+              label="Top artysta"
+              value={artists[0]?.name ?? '—'}
+              hint={artists[0] ? `${formatCount(Number(artists[0].playcount ?? 0))} odsłuchów` : undefined}
+              icon={Music4}
+            />
+            <StatTile
+              label="Top album"
+              value={albums[0]?.name ?? '—'}
+              hint={albums[0]?.artist ?? undefined}
+              icon={Disc3}
+            />
+            <StatTile
+              label="Top utwór"
+              value={tracks[0]?.name ?? '—'}
+              hint={tracks[0]?.artist?.name ?? undefined}
+              icon={Music4}
+            />
+            <StatTile
+              label="Ulubione"
+              value={formatCount(loved.length)}
+              hint="z ostatnich"
+              icon={Heart}
+            />
+            <StatTile
+              label="Historia"
+              value={formatCount(recentTotal)}
+              hint="odtworzeń na Last.fm"
+              icon={Activity}
+            />
+          </div>
+        </section>
+
+        <section className="mt-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-display flex items-center gap-2 text-lg font-semibold tracking-tight">
+              <Library className="size-4 text-primary" />
+              Twoja biblioteka SONORA
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Osobne dane — nie wchodzą w statystyki Last.fm.
+            </p>
+          </div>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <StatTile
+              label="Albumy"
+              value={formatCount(stats?.totalAlbums ?? 0)}
+              hint="w bibliotece"
+              icon={Library}
+            />
+            <StatTile
+              label="Przesłuchane"
+              value={formatCount(stats?.listenedAlbums ?? 0)}
+              icon={Music4}
+            />
+            <StatTile label="Ocenione" value={formatCount(stats?.ratedAlbums ?? 0)} icon={Star} />
+            <StatTile
+              label="Średnia ocena"
+              value={stats?.averageRating ? stats.averageRating.toFixed(2) : '—'}
+              icon={BarChart3}
+            />
+            <StatTile
+              label="Wykonawcy"
+              value={formatCount(stats?.uniqueArtists ?? 0)}
+              icon={Music4}
+            />
+            <StatTile label="Gatunki" value={formatCount(stats?.genreCount ?? 0)} icon={BarChart3} />
+          </div>
         </section>
 
         <section className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/30 bg-primary/8 p-5">
@@ -313,15 +370,15 @@ export default async function DashboardPage() {
 
           <section className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
             <h2 className="font-display text-lg font-semibold tracking-tight">
-              Statystyki słuchania
+              Odsłuchy w bibliotece
             </h2>
             <dl className="mt-4 space-y-2 text-sm">
               <div className="flex justify-between">
-                <dt className="text-muted-foreground">Odsłuchy z biblioteki</dt>
+                <dt className="text-muted-foreground">Odtworzenia przypisane do albumów</dt>
                 <dd>{formatCount(stats?.totalPlays ?? 0)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-muted-foreground">Scrobble&apos;e zapisane lokalnie</dt>
+                <dt className="text-muted-foreground">Scrobble&apos;e w bazie SONORA</dt>
                 <dd>{formatCount(stats?.totalScrobbles ?? 0)}</dd>
               </div>
               <div className="flex justify-between">
@@ -329,14 +386,13 @@ export default async function DashboardPage() {
                 <dd>{formatCount(stats?.favoriteAlbums ?? 0)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-muted-foreground">Gatunki</dt>
-                <dd>{formatCount(stats?.genreCount ?? 0)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">Ostatnie 18 odsłuchów</dt>
-                <dd>{recent.length}</dd>
+                <dt className="text-muted-foreground">Ostatnia synchronizacja zapisanych</dt>
+                <dd>{formatCount(recentTotal)}</dd>
               </div>
             </dl>
+            <p className="mt-3 text-xs text-muted-foreground">
+              To licznik SONORA. Statystyki Last.fm na górze strony pochodzą wprost z API.
+            </p>
             <Link
               href="/statistics"
               className="mt-4 inline-flex items-center gap-1 text-sm text-primary hover:underline"

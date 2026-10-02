@@ -237,7 +237,8 @@ grant execute on all functions in schema public to sonora_app;
 grant select, insert, update, delete on public.app_settings to sonora_app;
 grant select, update, delete on public.accounts to sonora_app;
 grant select, insert, update, delete on public.lastfm_links to sonora_app;
-grant select, insert, delete on public.local_sessions to sonora_app;
+-- update is needed for the sliding expiry in getAccountSession()
+grant select, insert, update, delete on public.local_sessions to sonora_app;
 
 do $$
 declare

@@ -284,6 +284,42 @@ export async function removeLastfmLink(accountId: string) {
 
 /** Null when nothing is linked, or when the stored key cannot be decrypted. */
 export async function getLastfmLink(accountId: string): Promise<LastfmLink | null> {
+  const state = await getLastfmLinkState(accountId)
+  if (state.state !== 'ready') return null
+
+  const { credentials } = await resolveCredentials()
+  if (!credentials) return null
+
+  const sk = decryptSecret(state.cipher, LINK_PURPOSE)
+  if (!sk) return null
+
+  return {
+    lastfmUsername: state.lastfmUsername,
+    sk,
+    apiKey: credentials.apiKey,
+    apiSecret: credentials.apiSecret,
+    linkedAt: state.linkedAt,
+  }
+}
+
+export type LastfmLinkState =
+  | { state: 'none' }
+  /** A row exists but its key cannot be read — SESSION_SECRET has changed. */
+  | { state: 'unreadable'; lastfmUsername: string }
+  | {
+      state: 'ready'
+      lastfmUsername: string
+      linkedAt: string | null
+      /** Kept private: callers must go through `getLastfmLink`. */
+      cipher: string
+    }
+
+/**
+ * Reports *why* a link is unusable, which a bare null cannot: "never linked"
+ * and "linked, but SESSION_SECRET changed" need very different responses from
+ * the user, and silently treating them the same sends them in circles.
+ */
+export async function getLastfmLinkState(accountId: string): Promise<LastfmLinkState> {
   const row = await asAccountOne<Record<string, unknown>>(accountId, null, [
     q(
       `select lastfm_username, session_key_encrypted, linked_at
@@ -291,23 +327,16 @@ export async function getLastfmLink(accountId: string): Promise<LastfmLink | nul
       [accountId],
     ),
   ])
-  if (!row?.session_key_encrypted) return null
+  if (!row) return { state: 'none' }
 
-  const sk = decryptSecret(String(row.session_key_encrypted), LINK_PURPOSE)
-  // Happens when SESSION_SECRET changed: the link is unusable, so the user is
-  // sent back through Last.fm instead of hitting an error on every page.
-  if (!sk) return null
+  const lastfmUsername = String(row.lastfm_username)
+  const cipher = (row.session_key_encrypted as string) ?? ''
 
-  const { credentials } = await resolveCredentials()
-  if (!credentials) return null
-
-  return {
-    lastfmUsername: String(row.lastfm_username),
-    sk,
-    apiKey: credentials.apiKey,
-    apiSecret: credentials.apiSecret,
-    linkedAt: (row.linked_at as string) ?? null,
+  if (!cipher || !decryptSecret(cipher, LINK_PURPOSE)) {
+    return { state: 'unreadable', lastfmUsername }
   }
+
+  return { state: 'ready', lastfmUsername, linkedAt: (row.linked_at as string) ?? null, cipher }
 }
 
 /** Turns a stored link into the session shape every page already expects. */
