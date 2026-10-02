@@ -1,17 +1,38 @@
 import { asUser, asUserOne, q } from '@/lib/db'
 import type { AlbumStatus } from '@/lib/albums'
 
+/**
+ * The roulette draws from one *category* at a time — genre is only a
+ * descriptive label and deliberately has no scope of its own, otherwise every
+ * genre would silently become a separate draw pool.
+ */
+export const ROULETTE_SCOPES = [
+  'unlistened',
+  'all',
+  'unrated',
+  'favorites',
+  'category',
+  'artist',
+  'year',
+  'want_to_listen',
+] as const
+
+export type RouletteScope = (typeof ROULETTE_SCOPES)[number]
+
+export const SCOPE_LABELS: Record<RouletteScope, string> = {
+  all: 'Wszystkie albumy',
+  unlistened: 'Nieprzesłuchane',
+  unrated: 'Bez oceny',
+  favorites: 'Ulubione',
+  category: 'Wg kategorii',
+  artist: 'Wg wykonawcy',
+  year: 'Wg roku',
+  want_to_listen: 'Want to Listen',
+}
+
 export type RouletteFilters = {
-  scope?:
-    | 'all'
-    | 'unlistened'
-    | 'unrated'
-    | 'favorites'
-    | 'genre'
-    | 'artist'
-    | 'year'
-    | 'want_to_listen'
-  genre?: string
+  scope?: RouletteScope
+  category?: string
   artist?: string
   yearFrom?: number
   yearTo?: number
@@ -30,8 +51,15 @@ export const DEFAULT_PREFERENCES: Preferences = {
 }
 
 function mapPreferences(row: Record<string, unknown>): Preferences {
+  const stored = (row.roulette_filters ?? {}) as RouletteFilters
+  const scope = ROULETTE_SCOPES.includes(stored.scope as RouletteScope)
+    ? (stored.scope as RouletteScope)
+    : DEFAULT_PREFERENCES.rouletteFilters.scope
+
   return {
-    rouletteFilters: (row.roulette_filters as RouletteFilters) ?? DEFAULT_PREFERENCES.rouletteFilters,
+    // A scope saved before the category split ("genre") no longer exists and is
+    // dropped here rather than silently disabling the draw.
+    rouletteFilters: { ...stored, scope },
     excludeRecent: Number(row.exclude_recent ?? DEFAULT_PREFERENCES.excludeRecent),
     defaultStatus: (row.default_status as AlbumStatus) ?? DEFAULT_PREFERENCES.defaultStatus,
   }

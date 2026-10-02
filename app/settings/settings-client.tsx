@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState } from 'react'
-import { Check, Download, LoaderCircle, LogOut, RotateCcw, Save, Upload } from 'lucide-react'
+import { Check, Database, Download, LoaderCircle, LogOut, RotateCcw, Save, Upload } from 'lucide-react'
 
 import type { SyncActionState } from '@/app/actions'
 import {
@@ -9,11 +9,11 @@ import {
   resetPreferencesAction,
   saveLibraryPreferencesAction,
   saveRouletteFiltersAction,
+  seedCatalogueAction,
   type SettingsState,
 } from '@/app/settings/actions'
 import { ALBUM_STATUSES, STATUS_LABELS, type AlbumStatus } from '@/lib/albums'
-import { ROULETTE_SCOPES, SCOPE_LABELS } from '@/lib/roulette'
-import type { Preferences } from '@/lib/preferences'
+import { ROULETTE_SCOPES, SCOPE_LABELS, type Preferences } from '@/lib/preferences'
 
 const initial: SettingsState = {}
 
@@ -112,10 +112,12 @@ export function RoulettePreferencesForm({ preferences }: { preferences: Preferen
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1.5">
-          <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">Gatunek</span>
+          <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+            Kategoria losowania
+          </span>
           <input
-            name="genre"
-            defaultValue={filters.genre ?? ''}
+            name="category"
+            defaultValue={filters.category ?? ''}
             className="h-10 w-full rounded-lg border border-border bg-background/60 px-3 text-sm outline-none"
           />
         </label>
@@ -170,6 +172,74 @@ export function RoulettePreferencesForm({ preferences }: { preferences: Preferen
 
         <Feedback state={state} />
       </div>
+      <p className="text-xs text-muted-foreground">
+        Kategoria to pula losowania (np. Rock). Gatunek albumu (np. Grunge) jest tylko
+        opisem i nie tworzy osobnej puli.
+      </p>
+    </form>
+  )
+}
+
+export function CataloguePanel({
+  category,
+  size,
+  inLibrary,
+  genreCount,
+}: {
+  category: string
+  size: number
+  inLibrary: number
+  genreCount: number
+}) {
+  const [state, formAction, pending] = useActionState(seedCatalogueAction, initial)
+  const complete = inLibrary >= size
+
+  return (
+    <form action={formAction} className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 ${
+            complete
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+              : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+          }`}
+        >
+          <span
+            className={`size-1.5 rounded-full ${complete ? 'bg-emerald-400' : 'bg-amber-400'}`}
+          />
+          {inLibrary} / {size} albumów
+        </span>
+        <span className="text-muted-foreground">
+          Pula losowania: {category} · {genreCount}{' '}
+          {genreCount === 1 ? 'gatunek' : 'gatunków'} opisowych
+        </span>
+      </div>
+
+      <p className="text-sm text-muted-foreground">
+        Cały katalog trafia do jednej puli losowania „{category}”. Gatunki (Grunge, Classic
+        Rock, Thrash Metal…) zostają wyłącznie opisem albumu — nigdy nie tworzą osobnej puli,
+        więc losowanie zawsze ciągnie z całego „{category}”.
+      </p>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={pending}
+          className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/85 disabled:opacity-60"
+        >
+          {pending ? (
+            <LoaderCircle className="size-4 animate-spin" />
+          ) : (
+            <Database className="size-4" />
+          )}
+          {complete ? 'Sprawdź / uzupełnij katalog' : 'Dodaj katalog do biblioteki'}
+        </button>
+        <span className="text-xs text-muted-foreground">
+          Ponowne dodanie nie nadpisuje Twoich ocen ani notatek.
+        </span>
+      </div>
+
+      <Feedback state={state} />
     </form>
   )
 }

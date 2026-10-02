@@ -8,9 +8,12 @@ import { requireSession } from '@/lib/auth'
 import {
   getPreferences,
   resetPreferences,
+  ROULETTE_SCOPES,
   savePreferences,
   type RouletteFilters,
+  type RouletteScope,
 } from '@/lib/preferences'
+import { seedRockCatalogue } from '@/lib/rock-catalogue'
 
 export type SettingsState = { error?: string; message?: string }
 
@@ -56,15 +59,17 @@ export async function saveRouletteFiltersAction(
 ): Promise<SettingsState> {
   const session = await requireSession()
 
-  const scope = String(formData.get('scope') ?? 'unlistened')
-  const genre = String(formData.get('genre') ?? '').trim()
+  const scopeRaw = String(formData.get('scope') ?? 'unlistened')
+  const category = String(formData.get('category') ?? '').trim()
   const artist = String(formData.get('artist') ?? '').trim()
   const yearFrom = Number(String(formData.get('yearFrom') ?? ''))
   const yearTo = Number(String(formData.get('yearTo') ?? ''))
 
   const filters: RouletteFilters = {
-    scope: scope as RouletteFilters['scope'],
-    genre: genre || undefined,
+    scope: (ROULETTE_SCOPES as readonly string[]).includes(scopeRaw)
+      ? (scopeRaw as RouletteScope)
+      : 'unlistened',
+    category: category || undefined,
     artist: artist || undefined,
     yearFrom: Number.isFinite(yearFrom) && yearFrom > 0 ? yearFrom : undefined,
     yearTo: Number.isFinite(yearTo) && yearTo > 0 ? yearTo : undefined,
@@ -89,6 +94,41 @@ export async function resetPreferencesAction(): Promise<void> {
 }
 
 /* ------------------------------------------------------------------ */
+/* Roulette catalogue                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Fills the library with the bundled catalogue. It is applied to the signed-in
+ * Last.fm identity only — album rows are private, so this never touches another
+ * account — and re-running it is safe.
+ */
+export async function seedCatalogueAction(
+  _prev: SettingsState,
+  _formData: FormData,
+): Promise<SettingsState> {
+  const session = await requireSession()
+
+  try {
+    const { added, existing } = await seedRockCatalogue(session.name)
+    revalidatePath('/settings')
+    revalidatePath('/library')
+    revalidatePath('/roulette')
+    revalidatePath('/dashboard')
+
+    return {
+      message:
+        added > 0
+          ? `Dodano ${added} albumów do puli „Rock”${existing > 0 ? ` (${existing} było już w bibliotece)` : ''}.`
+          : `Katalog był już w bibliotece — ${existing} albumów bez zmian.`,
+    }
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : 'Nie udało się dodać katalogu.',
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Import                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -99,6 +139,7 @@ const importSchema = z.object({
         title: z.string().trim().min(1).max(300),
         artist: z.string().trim().min(1).max(300),
         year: z.number().int().min(1800).max(2200).nullable().optional(),
+        category: z.string().max(120).nullable().optional(),
         genre: z.string().max(120).nullable().optional(),
         cover_url: z.string().max(1000).nullable().optional(),
         status: z.enum(ALBUM_STATUSES).optional(),
@@ -162,6 +203,7 @@ export async function importDataAction(
         title: album.title,
         artist: album.artist,
         year: album.year ?? null,
+        category: album.category ?? null,
         genre: album.genre ?? null,
         cover_url: album.cover_url ?? null,
         status: album.status ?? 'want_to_listen',

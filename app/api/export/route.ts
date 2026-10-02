@@ -25,6 +25,7 @@ export async function GET() {
       title: album.title,
       artist: album.artist,
       year: album.year,
+      category: album.category,
       genre: album.genre,
       cover_url: album.cover_url,
       status: album.status,

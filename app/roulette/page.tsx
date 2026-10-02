@@ -1,5 +1,5 @@
 import { RouletteClient } from '@/app/roulette/roulette-client'
-import { listGenres } from '@/lib/albums'
+import { listCategories } from '@/lib/albums'
 import { requireSession } from '@/lib/auth'
 import { getPreferences } from '@/lib/preferences'
 import { getRecentDraws } from '@/lib/roulette'
@@ -9,10 +9,10 @@ export const dynamic = 'force-dynamic'
 export default async function RoulettePage() {
   const session = await requireSession()
 
-  const [preferences, history, genres] = await Promise.all([
+  const [preferences, history, categories] = await Promise.all([
     getPreferences(session.name),
     getRecentDraws(session.name, 12),
-    listGenres(session.name),
+    listCategories(session.name),
   ])
 
   return (
@@ -20,7 +20,7 @@ export default async function RoulettePage() {
       username={session.name}
       preferences={preferences}
       history={history}
-      genres={genres.map((entry) => entry.genre)}
+      categories={categories.map((entry) => entry.category)}
     />
   )
 }

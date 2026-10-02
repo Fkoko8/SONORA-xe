@@ -7,8 +7,8 @@ import { ArrowUpRight, Check, Dices, LoaderCircle, Sparkles } from 'lucide-react
 import { AppNav } from '@/components/app-nav'
 import { AlbumCover } from '@/components/albums/album-cover'
 import { drawAction, markListenedAction, saveFiltersAction, type RouletteState } from '@/app/roulette/actions'
-import { ROULETTE_SCOPES, SCOPE_LABELS, type RouletteDraw } from '@/lib/roulette'
-import type { Preferences } from '@/lib/preferences'
+import { ROULETTE_SCOPES, SCOPE_LABELS, type Preferences } from '@/lib/preferences'
+import type { RouletteDraw } from '@/lib/roulette'
 import { STATUS_LABELS } from '@/lib/albums'
 
 const initial: RouletteState = {}
@@ -17,12 +17,12 @@ export function RouletteClient({
   username,
   preferences,
   history,
-  genres,
+  categories,
 }: {
   username: string
   preferences: Preferences
   history: RouletteDraw[]
-  genres: string[]
+  categories: string[]
 }) {
   const [drawState, drawForm, drawing] = useActionState(drawAction, initial)
   const [saveState, saveForm, saving] = useActionState(saveFiltersAction, initial)
@@ -55,7 +55,7 @@ export function RouletteClient({
           </div>
           <form action={saveForm} className="flex items-center gap-2">
             <input type="hidden" name="scope" value={scope} />
-            <input type="hidden" name="genre" value={filters.genre ?? ''} />
+            <input type="hidden" name="category" value={filters.category ?? ''} />
             <input type="hidden" name="artist" value={filters.artist ?? ''} />
             <input type="hidden" name="yearFrom" value={filters.yearFrom ?? ''} />
             <input type="hidden" name="yearTo" value={filters.yearTo ?? ''} />
@@ -110,22 +110,26 @@ export function RouletteClient({
                 </select>
               </label>
 
-              {scope === 'genre' ? (
+              {scope === 'category' ? (
                 <label className="block space-y-1.5">
                   <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
-                    Gatunek
+                    Kategoria losowania
                   </span>
                   <input
-                    name="genre"
-                    list="roulette-genres"
-                    defaultValue={filters.genre ?? ''}
+                    name="category"
+                    list="roulette-categories"
+                    defaultValue={filters.category ?? ''}
                     className="h-10 w-full rounded-lg border border-border bg-background/60 px-3 text-sm outline-none"
                   />
-                  <datalist id="roulette-genres">
-                    {genres.map((genre) => (
-                      <option key={genre} value={genre} />
+                  <datalist id="roulette-categories">
+                    {categories.map((category) => (
+                      <option key={category} value={category} />
                     ))}
                   </datalist>
+                  <span className="block text-xs text-muted-foreground">
+                    Gatunki (np. Grunge, Thrash Metal) są tylko opisem albumu — nigdy
+                    osobną pulą losowania.
+                  </span>
                 </label>
               ) : null}
 
@@ -242,6 +246,12 @@ export function RouletteClient({
                     <span className="rounded-md bg-primary/15 px-2 py-1 text-primary">
                       {STATUS_LABELS[album.status]}
                     </span>
+                    {album.category ? (
+                      <span className="rounded-md bg-muted px-2 py-1">{album.category}</span>
+                    ) : null}
+                    {album.genre ? (
+                      <span className="rounded-md bg-muted px-2 py-1">{album.genre}</span>
+                    ) : null}
                     {album.year ? (
                       <span className="rounded-md bg-muted px-2 py-1">{album.year}</span>
                     ) : null}

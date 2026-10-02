@@ -15,6 +15,10 @@ create table if not exists public.albums (
   title text not null,
   artist text not null,
   year integer,
+  -- `category` is the roulette draw pool ("Rock"), `genre` is a descriptive
+  -- tag ("Grunge", "Thrash Metal", …). Genres never form their own pool, so
+  -- the roulette filters on category and only displays genre.
+  category text,
   genre text,
   cover_url text,
   release_type text,
@@ -35,6 +39,10 @@ create table if not exists public.albums (
   updated_at timestamptz not null default now()
 );
 
+-- Databases created before `category` existed pick it up here; `create table
+-- if not exists` below is a no-op for them.
+alter table public.albums add column if not exists category text;
+
 -- Dedykuplikacja: jeden album na użytkownika.
 create unique index if not exists albums_username_mbid_key
   on public.albums (username, mbid)
@@ -46,6 +54,7 @@ create unique index if not exists albums_username_title_artist_key
 create index if not exists albums_username_idx on public.albums (username);
 create index if not exists albums_username_status_idx on public.albums (username, status);
 create index if not exists albums_username_rating_idx on public.albums (username, rating desc nulls last);
+create index if not exists albums_username_category_idx on public.albums (username, category);
 
 create table if not exists public.album_tracks (
   id uuid primary key default gen_random_uuid(),

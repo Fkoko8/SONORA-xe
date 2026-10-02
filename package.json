@@ -9,6 +9,7 @@
     "start": "next start",
     "db:migrate": "node scripts/migrate.mjs",
     "db:verify-rls": "node scripts/verify-rls.mjs",
+    "roulette:seed": "node scripts/seed-roulette.mjs",
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {

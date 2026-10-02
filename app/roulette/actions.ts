@@ -4,8 +4,8 @@ import { revalidatePath } from 'next/cache'
 
 import { getAlbum, setAlbumStatus, type Album } from '@/lib/albums'
 import { requireSession } from '@/lib/auth'
-import { getPreferences, savePreferences, type RouletteFilters } from '@/lib/preferences'
-import { clearDrawHistory, drawAlbum, getRecentDraws, ROULETTE_SCOPES } from '@/lib/roulette'
+import { getPreferences, savePreferences, ROULETTE_SCOPES, type RouletteFilters } from '@/lib/preferences'
+import { clearDrawHistory, drawAlbum, getRecentDraws } from '@/lib/roulette'
 
 export type RouletteState = {
   error?: string
@@ -36,7 +36,7 @@ function parseFilters(formData: FormData): RouletteFilters {
 
   return {
     scope,
-    genre: text('genre'),
+    category: text('category'),
     artist: text('artist'),
     yearFrom: number('yearFrom'),
     yearTo: number('yearTo'),

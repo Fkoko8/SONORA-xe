@@ -9,28 +9,6 @@ export type RouletteDraw = {
   createdAt: string
 }
 
-export const ROULETTE_SCOPES = [
-  'unlistened',
-  'all',
-  'unrated',
-  'favorites',
-  'genre',
-  'artist',
-  'year',
-  'want_to_listen',
-] as const
-
-export const SCOPE_LABELS: Record<RouletteFilters['scope'] & string, string> = {
-  unlistened: 'Nieprzesłuchane',
-  all: 'Wszystkie albumy',
-  unrated: 'Bez oceny',
-  favorites: 'Ulubione',
-  genre: 'Wg gatunku',
-  artist: 'Wg wykonawcy',
-  year: 'Wg roku',
-  want_to_listen: 'Want to Listen',
-}
-
 function scopeClause(filters: RouletteFilters, params: unknown[]): string {
   switch (filters.scope) {
     case 'unlistened':
@@ -50,9 +28,9 @@ function scopeClause(filters: RouletteFilters, params: unknown[]): string {
 function buildRouletteWhere(filters: RouletteFilters, excludeIds: string[], params: unknown[]) {
   const clauses = [scopeClause(filters, params)]
 
-  if (filters.genre) {
-    params.push(filters.genre)
-    clauses.push(`lower(genre) = lower($${params.length})`)
+  if (filters.category) {
+    params.push(filters.category)
+    clauses.push(`lower(category) = lower($${params.length})`)
   }
   if (filters.artist) {
     params.push(filters.artist)

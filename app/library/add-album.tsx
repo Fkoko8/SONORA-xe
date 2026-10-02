@@ -170,6 +170,11 @@ export function AddAlbumPanel() {
                 className="h-10 rounded-lg border border-border bg-background/60 px-3 text-sm outline-none focus:border-ring"
               />
               <input
+                name="category"
+                placeholder="Kategoria (pula ruletki)"
+                className="h-10 rounded-lg border border-border bg-background/60 px-3 text-sm outline-none focus:border-ring"
+              />
+              <input
                 name="genre"
                 placeholder="Gatunek"
                 className="h-10 rounded-lg border border-border bg-background/60 px-3 text-sm outline-none focus:border-ring"

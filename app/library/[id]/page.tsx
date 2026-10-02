@@ -82,6 +82,11 @@ export default async function AlbumDetailsPage({
               {album.year ? (
                 <span className="rounded-md bg-muted px-2 py-1">{album.year}</span>
               ) : null}
+              {album.category ? (
+                <span className="rounded-md bg-primary/15 px-2 py-1 text-primary">
+                  {album.category}
+                </span>
+              ) : null}
               {album.genre ? (
                 <span className="rounded-md bg-muted px-2 py-1">{album.genre}</span>
               ) : null}

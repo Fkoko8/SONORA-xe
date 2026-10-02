@@ -1,18 +1,24 @@
-import { Database, Music4, Settings as SettingsIcon, Sliders, RefreshCw } from 'lucide-react'
+import { Database, Dices, Music4, Settings as SettingsIcon, Sliders, RefreshCw } from 'lucide-react'
 
 import { disconnectAction, syncNowAction } from '@/app/actions'
 import { SyncButton } from '@/app/dashboard/sync-button'
 import {
+  CataloguePanel,
   DataTransferPanel,
   DisconnectForm,
   LibraryPreferencesForm,
   RoulettePreferencesForm,
 } from '@/app/settings/settings-client'
 import { AppNav } from '@/components/app-nav'
-import { getLibraryStats } from '@/lib/albums'
+import { countAlbums, getLibraryStats } from '@/lib/albums'
 import { requireSession } from '@/lib/auth'
 import { pickImage, getUserInfo } from '@/lib/lastfm'
 import { getPreferences, DEFAULT_PREFERENCES } from '@/lib/preferences'
+import {
+  ROCK_CATALOGUE_SIZE,
+  ROCK_CATEGORY,
+  ROCK_GENRE_COUNT,
+} from '@/lib/rock-catalogue'
 import { getSyncState } from '@/lib/scrobbles'
 import { hasDatabase } from '@/lib/db'
 
@@ -26,11 +32,12 @@ function formatDateTime(iso: string | null) {
 export default async function SettingsPage() {
   const session = await requireSession()
 
-  const [user, sync, preferences, stats] = await Promise.all([
+  const [user, sync, preferences, stats, rockCount] = await Promise.all([
     getUserInfo(session).catch(() => null),
     getSyncState(session.name).catch(() => null),
     getPreferences(session.name).catch(() => DEFAULT_PREFERENCES),
     getLibraryStats(session.name).catch(() => null),
+    countAlbums(session.name, { category: ROCK_CATEGORY }).catch(() => 0),
   ])
 
   const syncForm = syncNowAction.bind(null, {})
@@ -141,6 +148,21 @@ export default async function SettingsPage() {
             </div>
           </section>
         </div>
+
+        <section className="mt-6 rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
+          <h2 className="font-display flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <Dices className="size-4 text-primary" />
+            Katalog ruletki
+          </h2>
+          <div className="mt-4">
+            <CataloguePanel
+              category={ROCK_CATEGORY}
+              size={ROCK_CATALOGUE_SIZE}
+              inLibrary={rockCount}
+              genreCount={ROCK_GENRE_COUNT}
+            />
+          </div>
+        </section>
 
         <section className="mt-6 rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
           <h2 className="font-display text-lg font-semibold tracking-tight">Import i eksport</h2>

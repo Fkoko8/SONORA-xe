@@ -77,12 +77,24 @@ export function AlbumEditor({ album }: { album: Album }) {
 
           <label className="space-y-1.5">
             <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+              Kategoria losowania
+            </span>
+            <input
+              name="category"
+              defaultValue={album.category ?? ''}
+              placeholder="np. Rock"
+              className="h-10 w-full rounded-lg border border-border bg-background/60 px-3 text-sm outline-none focus:border-ring"
+            />
+          </label>
+
+          <label className="space-y-1.5">
+            <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
               Gatunek
             </span>
             <input
               name="genre"
               defaultValue={album.genre ?? ''}
-              placeholder="np. Post-rock"
+              placeholder="np. Grunge"
               className="h-10 w-full rounded-lg border border-border bg-background/60 px-3 text-sm outline-none focus:border-ring"
             />
           </label>

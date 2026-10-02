@@ -24,6 +24,9 @@ export type Album = {
   title: string
   artist: string
   year: number | null
+  /** Roulette draw pool ("Rock"). */
+  category: string | null
+  /** Descriptive only ("Grunge", "Thrash Metal", …) — never a draw pool. */
   genre: string | null
   cover_url: string | null
   release_type: string | null
@@ -55,6 +58,7 @@ export type AlbumInput = {
   title: string
   artist: string
   year?: number | null
+  category?: string | null
   genre?: string | null
   cover_url?: string | null
   release_type?: string | null
@@ -70,6 +74,7 @@ export type AlbumInput = {
 export type AlbumFilters = {
   search?: string
   statuses?: AlbumStatus[]
+  category?: string
   genre?: string
   yearFrom?: number
   yearTo?: number
@@ -105,6 +110,7 @@ export function mapAlbumRow(row: Record<string, unknown>): Album {
     title: String(row.title),
     artist: String(row.artist),
     year: toNumber(row.year),
+    category: (row.category as string) ?? null,
     genre: (row.genre as string) ?? null,
     cover_url: (row.cover_url as string) ?? null,
     release_type: (row.release_type as string) ?? null,
@@ -128,7 +134,7 @@ export function mapAlbumRow(row: Record<string, unknown>): Album {
 /* ------------------------------------------------------------------ */
 
 const ALBUM_COLUMNS = `
-  id, username, mbid, artist_mbid, title, artist, year, genre, cover_url,
+  id, username, mbid, artist_mbid, title, artist, year, category, genre, cover_url,
   release_type, track_count, duration_ms, status, rating, rank_position,
   is_favorite, review, notes, played_count, last_played_at, created_at, updated_at
 `
@@ -155,6 +161,11 @@ function buildWhere(filters: AlbumFilters, params: unknown[]) {
   if (filters.statuses?.length) {
     params.push(filters.statuses)
     clauses.push(`status = any($${params.length}::text[])`)
+  }
+
+  if (filters.category) {
+    params.push(filters.category)
+    clauses.push(`lower(category) = lower($${params.length})`)
   }
 
   if (filters.genre) {
@@ -336,6 +347,21 @@ export async function listGenres(username: string) {
   }))
 }
 
+/** Draw pools offered by the roulette — the only thing it filters on. */
+export async function listCategories(username: string) {
+  const [rows] = await asUser(username, [
+    q(
+      `select category, count(*)::int as n from public.albums
+       where category is not null group by category order by n desc, category asc`,
+      [],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    category: String(row.category),
+    count: toNumber(row.n) ?? 0,
+  }))
+}
+
 export async function listArtists(username: string) {
   const [rows] = await asUser(username, [
     q(
@@ -361,11 +387,11 @@ export async function createAlbum(username: string, input: AlbumInput) {
   const row = await asUserOne<Record<string, unknown>>(username, [
     q(
       `insert into public.albums (
-         username, mbid, artist_mbid, title, artist, year, genre, cover_url,
+         username, mbid, artist_mbid, title, artist, year, category, genre, cover_url,
          release_type, track_count, duration_ms, status, rating, is_favorite,
          review, notes
        )
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
        returning ${ALBUM_COLUMNS}`,
       [
         username,
@@ -374,6 +400,7 @@ export async function createAlbum(username: string, input: AlbumInput) {
         input.title.trim(),
         input.artist.trim(),
         input.year ?? null,
+        input.category ?? null,
         input.genre ?? null,
         input.cover_url ?? null,
         input.release_type ?? null,
@@ -401,6 +428,7 @@ export async function updateAlbum(
     title: patch.title,
     artist: patch.artist,
     year: patch.year,
+    category: patch.category,
     genre: patch.genre,
     cover_url: patch.cover_url,
     release_type: patch.release_type,
