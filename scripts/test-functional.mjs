@@ -606,17 +606,20 @@ if (LASTFM_API_KEY && LASTFM_API_SECRET) {
   assert('top artists come back', artists.length > 0, true)
 
   const resolved = artists.map((artist) => pickLargestImage(artist.image))
-  assert('every artist resolves to an image', resolved.every(Boolean), true)
-  assert('no image is an empty string', resolved.every((url) => url !== ''), true)
+  /*
+    The honest contract: an artist resolves either to a real image URL or to
+    null, and never to a placeholder. Last.fm has no photo for plenty of
+    artists and serves its grey stand-in with HTTP 200, so "always non-null"
+    was never true and only ever displayed the stand-in.
+  */
   assert(
-    'every image is a real http(s) URL',
-    resolved.every((url) => /^https?:\/\//.test(url)),
-    true,
+    'every artist resolves to a real URL or to nothing',
+    resolved.every((url) => url === null || /^https?:\/\//.test(url)),
   )
+  assert('no resolution is an empty string', resolved.every((url) => url !== ''))
   assert(
-    'the images are Last.fm-hosted',
-    resolved.every((url) => url.includes('lastfm')),
-    true,
+    'and any resolved image is Last.fm-hosted',
+    resolved.every((url) => url === null || url.includes('lastfm')),
   )
 
   // A size Last.fm does not normally return must still yield an image rather
@@ -625,6 +628,36 @@ if (LASTFM_API_KEY && LASTFM_API_SECRET) {
   check('an unknown size still resolves', pickLargestImage(oddSize), 'https://lastfm-img.example/x.png')
   check('an empty url is rejected', pickLargestImage([{ size: 'large', '#text': '' }]), null)
   check('a missing image list is null', pickLargestImage(undefined), null)
+
+  /*
+    Last.fm serves its "no photo" asset with HTTP 200 at every size, so it used
+    to be displayed as if it were a real picture — every artist looked like the
+    same grey blob. It has to be reported as no image instead.
+  */
+  const lastfmPlaceholder = [
+    '34s',
+    '64s',
+    '174s',
+    '300x300',
+  ].map((size) => ({
+    size: size === '300x300' ? 'mega' : size === '174s' ? 'large' : size === '64s' ? 'medium' : 'small',
+    '#text': `https://lastfm-img.freetls.fastly.net/i/u/${size}/2a96cbd8b46e442fc41c2b86b821562f.png`,
+  }))
+  check('Last.fm no-image placeholder is treated as no image', pickLargestImage(lastfmPlaceholder), null)
+  assert(
+    'and a real photo next to it is still picked',
+    pickLargestImage([
+      ...lastfmPlaceholder,
+      { size: 'large', '#text': 'https://lastfm-img.freetls.fastly.net/i/u/174s/real.jpg' },
+    ]) === 'https://lastfm-img.freetls.fastly.net/i/u/174s/real.jpg',
+  )
+
+  // Whatever Last.fm answers with, it must never resolve to that placeholder.
+  const resolvedForRealArtists = artists.map((artist) => pickLargestImage(artist.image))
+  assert(
+    'no top artist resolves to the placeholder',
+    resolvedForRealArtists.every((url) => !url || !url.includes('2a96cbd8b46e442fc41c2b86b821562f')),
+  )
 } else {
   console.log('  skip  LASTFM_API_KEY / LASTFM_API_SECRET not set')
 }

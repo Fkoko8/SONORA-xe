@@ -332,6 +332,23 @@ function firstText(value: unknown, keys: string[]): string | null {
 
 const IMAGE_SIZES: LfImage['size'][] = ['mega', 'extralarge', 'large', 'medium', 'small']
 
+/**
+ * Last.fm's stand-in image, served when an artist has no photo uploaded.
+ *
+ * It is delivered like a real picture — HTTP 200, a `.png`, present at every
+ * size — so the UI happily displayed it and every artist looked like the same
+ * grey blob instead of showing a proper placeholder. Treating it as "no image"
+ * is what puts the distinction back: a real photo whenever one exists, our own
+ * neutral artwork only when the artist genuinely has none.
+ */
+const LASTFM_PLACEHOLDER_FILES = new Set(['2a96cbd8b46e442fc41c2b86b821562f.png'])
+
+/** The file name at the end of a Last.fm image URL, lowercased. */
+function imageFileName(url: string) {
+  const file = url.split('/').pop() ?? ''
+  return decodeURIComponent(file).toLowerCase()
+}
+
 /** Anything the API might hand back as an image entry, not just the typed one. */
 type LooseImage = { size?: string; '#text'?: string } | null | undefined
 
@@ -349,6 +366,7 @@ function usableImageUrl(value: string | null | undefined): string | null {
   const url = value.trim()
   if (!url) return null
   if (!/^https?:\/\//i.test(url)) return null
+  if (LASTFM_PLACEHOLDER_FILES.has(imageFileName(url))) return null
   return url
 }
 

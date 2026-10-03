@@ -335,17 +335,31 @@ if (!LASTFM_API_KEY || !LASTFM_API_SECRET) {
 
   // The bug this guards against: `pickImage(images, 'large')` returns null for
   // an artist whose entry lacks that exact size, so the homepage showed no
-  // photo. The largest-size fallback must produce a URL for every artist.
+  // photo. The largest-size fallback therefore has to walk down the sizes.
+  //
+  // The honest contract is a real URL *or* null: Last.fm serves its grey
+  // "no photo" asset with HTTP 200, and rejecting it is the whole point, so an
+  // artist without a photo must resolve to null rather than to that stand-in.
   const { pickLargestImage } = await import(join(root, 'lib', 'lastfm.ts'))
   const resolved = artists.map((artist) => pickLargestImage(artist.image))
   assert(
-    'largest-size fallback resolves an image for each artist',
-    resolved.every(Boolean),
+    'largest-size fallback resolves a URL or null for each artist',
+    resolved.every((url) => url === null || /^https:\/\//.test(url)),
+    true,
+  )
+  assert(
+    'no artist resolves to an empty string',
+    resolved.every((url) => url !== ''),
     true,
   )
   assert(
     'the resolved URLs are real Last.fm images',
-    resolved.every((url) => url.startsWith('https://lastfm-img')),
+    resolved.every((url) => url === null || url.startsWith('https://lastfm-img')),
+    true,
+  )
+  assert(
+    'and Last.fm\'s grey stand-in is never resolved',
+    resolved.every((url) => !url || !url.includes('2a96cbd8b46e442fc41c2b86b821562f')),
     true,
   )
 }
