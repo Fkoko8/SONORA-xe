@@ -84,7 +84,9 @@ export function BulkProvider({ children }: { children: ReactNode }) {
       {children}
 
       {visible ? (
-        <div className="sticky bottom-4 z-30 mt-6 flex flex-wrap items-center gap-2 rounded-2xl border border-primary/40 bg-card/95 p-3 shadow-lg backdrop-blur">
+        // Sits above the floating navigation island on phones, and at the usual offset
+          // once the nav is back in the header.
+        <div className="sticky bottom-28 z-30 mt-6 flex flex-wrap items-center gap-2 rounded-2xl border border-primary/40 bg-card/95 p-3 shadow-lg backdrop-blur md:bottom-4">
           <span className="px-1 text-sm text-muted-foreground">
             Zaznaczono: <span className="font-medium text-foreground">{selected.size}</span>
           </span>

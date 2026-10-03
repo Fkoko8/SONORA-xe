@@ -279,10 +279,10 @@ export function RouletteClient({
                 <AlbumCover
                   src={album.cover_url}
                   alt={album.title}
-                  className="size-40 shrink-0 rounded-2xl"
+                  className="size-28 shrink-0 rounded-2xl sm:size-36 md:size-40"
                   iconClassName="size-10"
                 />
-                <div className="min-w-[220px] flex-1 space-y-3">
+                <div className="min-w-[200px] flex-1 space-y-3">
                   <div>
                     <Link
                       href={`/album/${album.id}`}

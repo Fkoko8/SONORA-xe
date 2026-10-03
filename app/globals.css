@@ -161,6 +161,31 @@
   html {
     scroll-behavior: smooth;
   }
+  /*
+    Mobile layout rule: the page itself never scrolls sideways. `clip` rather
+    than `hidden` on purpose — `hidden` would turn the body into a scroll
+    container and break the sticky header, while `clip` contains the overflow
+    without that side effect.
+  */
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+  /*
+    A `<select>` sizes itself to its widest option, which on a phone is often
+    wider than the screen and used to push the whole page right. Capping form
+    controls to the width of their container is what actually fixes the right
+    margin, rather than only hiding it.
+  */
+  select,
+  input,
+  textarea {
+    max-width: 100%;
+  }
+  img {
+    max-width: 100%;
+  }
   body {
     @apply bg-background text-foreground;
     background-image:
@@ -168,6 +193,19 @@
       radial-gradient(35% 30% at 10% 10%, oklch(0.6 0.12 280 / 0.14), transparent 70%);
     background-attachment: fixed;
     min-height: 100vh;
+  }
+  /*
+    Room for the floating navigation island, reserved only on the pages that
+    actually render it: `:has()` scopes it to the app screens, so the landing
+    page and the login form keep their full height.
+  */
+  body:has([data-app-nav]) {
+    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  }
+  @media (min-width: 768px) {
+    body:has([data-app-nav]) {
+      padding-bottom: 0;
+    }
   }
 }
 

@@ -26,6 +26,11 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   colorScheme: 'dark',
   themeColor: '#14121d',
+  // The floating navigation island needs the full width, not the safe-area
+  // inset the browser applies by default.
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
 }
 
 export default function RootLayout({

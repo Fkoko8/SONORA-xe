@@ -111,11 +111,13 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
           <AlbumCover
             src={album.cover_url}
             alt={album.title}
-            className="size-48 shrink-0 rounded-2xl"
+            // Scales down on a phone: a 192px cover next to the metadata column
+            // was wider than the viewport.
+            className="size-32 shrink-0 rounded-2xl sm:size-40 md:size-48"
             iconClassName="size-10"
           />
 
-          <div className="min-w-[260px] flex-1 space-y-4">
+          <div className="w-full min-w-0 flex-1 space-y-4">
             <div>
               <h1 className="font-display text-3xl font-semibold tracking-tight text-balance">
                 {album.title}
