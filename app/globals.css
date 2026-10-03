@@ -191,14 +191,19 @@
     to `min-width: auto`, which means it refuses to shrink below its content: one
     long title or artist name then decides the width of the whole row, and the
     row ends up wider than the screen even though the page itself no longer
-    scrolls sideways. Letting text-bearing children shrink is what makes
-    `truncate` and normal wrapping actually work on a phone.
+    scrolls sideways. Letting those children shrink is what makes `truncate` and
+    normal wrapping actually work on a phone.
+
+    The exclusion list is short on purpose — buttons and replaced elements are
+    left at their natural size so nothing is squeezed. Everything else counts,
+    including the semantic elements a panel or a list is actually built from
+    (`section`, `ul`, `ol`, `form`, `label`, table parts); leaving those out is
+    what left the dashboard panels wider than the phone.
 
     Zero specificity on purpose, so an explicit `min-w-*` in the markup still
-    wins — this only removes the implicit minimum, it does not fight the
-    layout. Buttons are excluded so their labels are never squeezed.
+    wins — this only removes the implicit minimum, it does not fight the layout.
   */
-  :where([class*='flex'], [class*='grid']) > :where(a, div, p, span, li, dd, dt, h1, h2, h3, input, select) {
+  :where([class*='flex'], [class*='grid']) > :not(button, img, svg, picture, canvas, video, iframe, input[type='checkbox'], input[type='radio']) {
     min-width: 0;
   }
   a,
