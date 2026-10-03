@@ -55,37 +55,63 @@ type CallOptions = LastfmCredentials & {
   sk?: string
 }
 
+/**
+ * Methods that are meaningless without a valid session key. For everything
+ * else a stale `sk` is only a liability: Last.fm answers error 9 to any call
+ * that carries an invalid session key, even public reads like search.
+ */
+const SK_REQUIRED_METHODS = new Set([
+  'auth.getSession',
+  'track.scrobble',
+  'track.love',
+  'track.unlove',
+  'track.updateNowPlaying',
+  'user.getLovedTracks',
+])
+
 export async function lastfmRequest<T>(
   method: string,
   params: Record<string, string | number | undefined>,
   options: CallOptions,
 ): Promise<T> {
-  const body: Record<string, string> = {
+  const fields: Record<string, string> = {
     method,
     api_key: options.apiKey,
     format: 'json',
   }
 
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== '') body[key] = String(value)
+    if (value !== undefined && value !== '') fields[key] = String(value)
   }
 
-  if (options.sk) body.sk = options.sk
-  body.api_sig = signCall(body, options.apiSecret)
+  if (options.sk) fields.sk = options.sk
 
-  const response = await fetch(ENDPOINT, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(body).toString(),
-    cache: 'no-store',
-  })
+  const send = async (bodyFields: Record<string, string>) => {
+    const body = { ...bodyFields, api_sig: signCall(bodyFields, options.apiSecret) }
 
-  const text = await response.text()
-  let payload: Record<string, unknown>
-  try {
-    payload = JSON.parse(text)
-  } catch {
-    throw new LastfmError(`Last.fm returned a non-JSON response (${response.status}).`)
+    const response = await fetch(ENDPOINT, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(body).toString(),
+      cache: 'no-store',
+    })
+
+    const text = await response.text()
+    try {
+      return JSON.parse(text) as Record<string, unknown>
+    } catch {
+      throw new LastfmError(`Last.fm returned a non-JSON response (${response.status}).`)
+    }
+  }
+
+  let payload = await send(fields)
+
+  // A revoked or stale session key must not break the public reads that power
+  // discovery, search and recommendations: retry once without `sk`.
+  if (payload.error === 9 && fields.sk && !SK_REQUIRED_METHODS.has(method)) {
+    const publicFields = { ...fields }
+    delete publicFields.sk
+    payload = await send(publicFields)
   }
 
   if (typeof payload.error === 'number') {

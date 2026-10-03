@@ -203,6 +203,16 @@ function csvToAlbums(text: string): ImportAlbum[] {
     'review',
     'notes',
     'played_count',
+    // Produced by our own CSV export. They are not editable fields, so they
+    // are accepted and ignored on import — that keeps export → import a valid
+    // round trip while still rejecting genuinely unknown columns (typos).
+    'last_played_at',
+    'created_at',
+    'mbid',
+    'artist_mbid',
+    'release_type',
+    'track_count',
+    'duration_ms',
   ])
 
   const headers = Object.keys(rows[0])
