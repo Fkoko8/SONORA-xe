@@ -1,0 +1,266 @@
+/**
+ * Artist artwork, sourced from album covers.
+ *
+ * Last.fm no longer has artist photographs. Both `artist.getInfo` and
+ * `user.getTopArtists` answer every single artist — Nirvana, Radiohead, Beyoncé,
+ * all twenty of one listener's top artists — with the same grey stand-in file
+ * `2a96cbd8b46e442fc41c2b86b821562f.png`, served with HTTP 200 at every size so
+ * that nothing in the wild breaks on a missing URL. Album artwork, on the other
+ * hand, is real and per-release: Nevermind is `e8693de0…`, OK Computer is
+ * `62d26c6c…`.
+ *
+ * So an artist's picture is the cover of one of their albums, and
+ * `artist.getTopAlbums` returns those covers in the same response — one request
+ * per artist instead of a lookup per album. The answer is cached in
+ * `artist_images` because a page of top artists must not re-ask Last.fm on every
+ * render, and because a miss is worth remembering: "this artist has no cover
+ * anywhere" is an answer, not an absence.
+ *
+ * Server-only: the cache is written on the owner connection.
+ */
+import { getArtistTopAlbums, pickLargestImage, type LastfmSession, type LfImage } from '@/lib/lastfm'
+import { hasDatabase, q } from '@/lib/db'
+
+/** Re-check a cached answer after this long; album artwork moves rarely. */
+const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000
+
+/**
+ * A miss is re-checked sooner than a hit.
+ *
+ * "This artist has no artwork" is usually Last.fm not knowing a collaboration
+ * written out as "Lil Uzi Vert; Nicki Minaj" — artwork for the artist behind it
+ * does exist. A week is soon enough to notice, late enough not to re-ask on
+ * every render.
+ */
+const MISS_STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
+
+/**
+ * How many artists one render may resolve.
+ *
+ * Every miss costs one Last.fm request, and a slow panel is worse than a
+ * placeholder. The rest are simply served without a picture and picked up on
+ * the next render or by `pnpm artists:backfill`.
+ */
+const MAX_FETCH_PER_CALL = 8
+
+/** Last.fm asks for well under this; going slower keeps us inside the limit. */
+const CONCURRENCY = 3
+
+export type ArtistImage = { imageUrl: string; sourceAlbum: string | null }
+
+function key(name: string) {
+  return name.trim().toLowerCase()
+}
+
+type CachedRow = {
+  artist_key: string
+  artist: string
+  image_url: string | null
+  source_album: string | null
+  fetched_at: Date | string
+}
+
+function isStale(fetchedAt: Date | string, miss: boolean) {
+  const time = new Date(fetchedAt).getTime()
+  // An unparseable timestamp is treated as stale rather than trusted forever.
+  if (Number.isNaN(time)) return true
+  return Date.now() - time > (miss ? MISS_STALE_AFTER_MS : STALE_AFTER_MS)
+}
+
+/**
+ * The artist behind a collaboration.
+ *
+ * Last.fm files no top albums under "Gunna Feat. Offset" or
+ * "Lil Uzi Vert; Nicki Minaj", so those entries come back empty and the artist
+ * would show nothing at all. Cutting at the collaboration marker names the
+ * performer whose albums do exist.
+ *
+ * The cut is deliberately narrow, because a wrong picture is worse than none:
+ * `&` is not a separator — it is as likely to be half a band's name — and
+ * neither is a bare `x` or a slash. "Simon & Garfunkel", "AC/DC" and "Blink-182"
+ * have to survive it whole.
+ */
+export function collaborationHead(artist: string) {
+  const head = artist
+    .replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ')
+    .split(/\s*(?:feat\.|ft\.|featuring|,|;)\s*/i)[0]
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  // Too short to be a useful lookup, and the head must be a real shortening.
+  return head.length >= 3 && head.toLowerCase() !== artist.trim().toLowerCase() ? head : null
+}
+
+/** The names to try, best first: the artist as written, then the performer. */
+function lookupNames(artist: string) {
+  const head = collaborationHead(artist)
+  return head ? [artist, head] : [artist]
+}
+
+async function readCache(names: string[]) {
+  const keys = [...new Set(names.map(key))].filter(Boolean)
+  if (!keys.length) return new Map<string, CachedRow>()
+
+  const rows = await q(
+    `select artist_key, artist, image_url, source_album, fetched_at
+       from public.artist_images
+      where artist_key = any($1::text[])`,
+    [keys],
+  )
+
+  const cached = new Map<string, CachedRow>()
+  for (const row of rows as unknown as CachedRow[]) {
+    cached.set(row.artist_key, row)
+  }
+  return cached
+}
+
+/**
+ * A cached answer for this artist, or for the performer behind a collaboration.
+ *
+ * "Gunna feat. Leon Bridges" and "Gunna" share a picture, and only one of them
+ * may have been asked for. The artist's own row wins; the performer's is the
+ * fallback, which is why the head name is read alongside it.
+ */
+function pickCached(cached: Map<string, CachedRow>, artist: string) {
+  const own = cached.get(key(artist))
+  if (own) return own
+
+  const head = collaborationHead(artist)
+  return head ? (cached.get(key(head)) ?? null) : null
+}
+
+async function writeCache(rows: Array<[string, string, string | null, string | null]>) {
+  for (const [artistKey, artist, imageUrl, sourceAlbum] of rows) {
+    await q(
+      `insert into public.artist_images (artist_key, artist, image_url, source_album, fetched_at)
+            values ($1, $2, $3, $4, now())
+       on conflict (artist_key) do update
+              set artist = excluded.artist,
+                  image_url = excluded.image_url,
+                  source_album = excluded.source_album,
+                  fetched_at = now()`,
+      [artistKey, artist, imageUrl, sourceAlbum],
+    )
+  }
+}
+
+/**
+ * The cover of an artist's most-played album that actually has artwork.
+ *
+ * `pickLargestImage` rejects Last.fm's stand-in, so an album without real
+ * artwork is skipped rather than adopted as the artist's face. The name as
+ * written is tried first and the performer behind a collaboration second,
+ * because Last.fm files no albums under the joined-up form.
+ */
+async function resolveFromLastfm(session: LastfmSession, artist: string) {
+  for (const candidate of lookupNames(artist)) {
+    // `artist.getTopAlbums` answers with flat entries — the album's own `name` is
+    // the release title, and `artist` is the performer object.
+    const albums = await getArtistTopAlbums(session, candidate, 5)
+
+    for (const album of albums) {
+      const url = pickLargestImage(album.image)
+      if (url) {
+        return { imageUrl: url, sourceAlbum: album.name ?? null }
+      }
+    }
+  }
+
+  // Remembered as a deliberate "no artwork" so the next render does not ask again.
+  return { imageUrl: null, sourceAlbum: null }
+}
+
+/** Runs `worker` over `items` with a fixed number of requests in flight. */
+async function mapWithLimit<T, R>(items: T[], limit: number, worker: (item: T) => Promise<R>) {
+  const results: R[] = []
+  let cursor = 0
+
+  async function run() {
+    while (cursor < items.length) {
+      const index = cursor
+      cursor += 1
+      results[index] = await worker(items[index])
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run))
+  return results
+}
+
+/**
+ * Artist artwork for the given names, keyed by the lowercased artist name.
+ *
+ * Only artists that really have a picture are in the result: an absent entry
+ * means "use the placeholder", which is what an artist with no cover anywhere
+ * deserves. Failures are swallowed — a page missing pictures is a far better
+ * outcome than a page that fails to render because Last.fm is slow.
+ */
+export async function getArtistImages(
+  names: string[],
+  session?: LastfmSession,
+): Promise<Map<string, ArtistImage>> {
+  const resolved = new Map<string, ArtistImage>()
+  const wanted = [...new Set(names.map((name) => name.trim()).filter(Boolean))]
+  if (!wanted.length) return resolved
+
+  if (!hasDatabase()) return resolved
+
+  try {
+    // A collaboration's performer is cached under its own name, so both spellings
+    // are read in one go: the answer may already be sitting in `artist_images`.
+    const candidates = new Set<string>()
+    for (const name of wanted) {
+      for (const candidate of lookupNames(name)) candidates.add(candidate)
+    }
+    const cached = await readCache([...candidates])
+
+    // Anything cached and fresh is already the answer, miss included.
+    const stale: string[] = []
+    for (const name of wanted) {
+      const row = pickCached(cached, name)
+      if (!row || isStale(row.fetched_at, !row.image_url)) stale.push(name)
+      else if (row.image_url) resolved.set(key(name), { imageUrl: row.image_url, sourceAlbum: row.source_album })
+    }
+
+    if (!session || !stale.length) return resolved
+
+    const toFetch = stale.slice(0, MAX_FETCH_PER_CALL)
+    const settled = await mapWithLimit(toFetch, CONCURRENCY, async (artist) => {
+      try {
+        return { artist, answer: await resolveFromLastfm(session, artist) }
+      } catch {
+        // A failed request is not a "no artwork" answer, so nothing is cached
+        // and the next render tries again.
+        return null
+      }
+    })
+
+    const rows: Array<[string, string, string | null, string | null]> = []
+    for (const entry of settled) {
+      if (!entry) continue
+      const { artist, answer } = entry
+      rows.push([key(artist), artist, answer.imageUrl, answer.sourceAlbum])
+      if (answer.imageUrl) resolved.set(key(artist), answer)
+    }
+
+    await writeCache(rows)
+  } catch {
+    // No database, no network, no cache — the caller still renders.
+  }
+
+  return resolved
+}
+/**
+ * The picture to show for an artist.
+ *
+ * A real Last.fm artist image always wins — the cache only has to cover the
+ * artists whose own entry is nothing but the grey stand-in, which is all of
+ * them today, but this keeps the day working if that ever changes.
+ */
+export function portraitFor(
+  artist: { name: string; image?: LfImage[] },
+  images: Map<string, ArtistImage>,
+): string | null {
+  return pickLargestImage(artist.image) ?? images.get(key(artist.name))?.imageUrl ?? null
+}

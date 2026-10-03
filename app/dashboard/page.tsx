@@ -597,13 +597,14 @@ export default async function DashboardPage() {
                 className="group space-y-2"
               >
                 <div className="aspect-square overflow-hidden rounded-xl border border-border/60 bg-muted">
-                  {/* `pickLargestImage` falls back through the sizes Last.fm
-                      actually returned, so an artist without a `large` entry
-                      still gets their real photo rather than a placeholder. */}
-                  {pickLargestImage(artist.image) ? (
+                  {/* Last.fm has no artist photos, so `portrait` is the cover
+                      of one of the artist's albums — resolved and cached in
+                      `loadDashboard`. The placeholder is for artists whose
+                      albums have no artwork at all. */}
+                  {artist.portrait ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={pickLargestImage(artist.image) as string}
+                      src={artist.portrait}
                       alt={artist.name}
                       loading="lazy"
                       className="size-full object-cover transition duration-500 group-hover:scale-105"

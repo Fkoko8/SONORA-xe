@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import { getLibraryStats, listAlbums } from '@/lib/albums'
+import { getArtistImages, portraitFor } from '@/lib/artist-image'
 import { getRecentlyRated } from '@/lib/album-events'
 import { markCredentialsOwner, resolveCredentials, saveCredentials } from '@/lib/app-settings'
 import { saveLastfmLink, getAccountSession } from '@/lib/accounts'
@@ -177,13 +178,21 @@ export async function loadDashboard(session: LastfmSession) {
     getLovedTracks(session, 12).catch(() => []),
   ])
 
+  // Last.fm answers every artist with the same grey stand-in, so an artist's
+  // picture is the cover of one of their albums. Cached, so this costs one
+  // request per artist once and nothing on later renders.
+  const artistImages = await getArtistImages(
+    artists.map((artist) => artist.name),
+    session,
+  )
+
   const live = recent?.track.find((track) => track['@attr']?.nowplaying === 'true')
 
   return {
     user,
     recent: recent?.track ?? [],
     recentTotal: Number(recent?.['@attr']?.total ?? 0),
-    artists,
+    artists: artists.map((artist) => ({ ...artist, portrait: portraitFor(artist, artistImages) })),
     albums,
     tracks,
     loved,

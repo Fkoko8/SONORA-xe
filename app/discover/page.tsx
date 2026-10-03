@@ -20,6 +20,7 @@ import {
   type LfImage,
 } from '@/lib/lastfm'
 import { listAlbums } from '@/lib/albums'
+import { getArtistImages, portraitFor } from '@/lib/artist-image'
 import {
   browseCatalog,
   countCatalog,
@@ -286,7 +287,7 @@ export default async function DiscoverPage({
   const catalogPages = Math.max(Math.ceil(catalogMatching / pageSize), 1)
 
   /* --- similar artists ------------------------------------------------- */
-  let similar: Array<{ name: string; url: string; image?: LfImage[] }> = []
+  let similar: Array<{ name: string; url: string; image?: LfImage[]; portrait: string | null }> = []
   let similarBasedOn: string[] = []
 
   if (view === 'similar') {
@@ -296,12 +297,23 @@ export default async function DiscoverPage({
       top.slice(0, 3).map((artist) => safe(getSimilarArtists(session, artist.name, 6), [])),
     )
     const seen = new Set<string>()
-    similar = results.flat().filter((artist) => {
+    const unique = results.flat().filter((artist) => {
       const key = artist.name.toLowerCase()
       if (seen.has(key)) return false
       seen.add(key)
       return true
     })
+
+    // Last.fm has no artist photos of its own, so a similar artist's picture
+    // is the cover of one of their albums — cached after the first resolve.
+    const portraits = await getArtistImages(
+      unique.map((artist) => artist.name),
+      session,
+    )
+    similar = unique.slice(0, 12).map((artist) => ({
+      ...artist,
+      portrait: portraitFor(artist, portraits),
+    }))
   }
 
   /* --- recommendations -------------------------------------------------- */
@@ -445,10 +457,10 @@ export default async function DiscoverPage({
             ) : (
               <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
                 {similar.map((artist) => {
-                  // Last.fm does not always return a `large` image for an
-                  // artist, so the largest one actually present is used; the
-                  // placeholder appears only when there is no image at all.
-                  const image = pickLargestImage(artist.image)
+                  // The cover of one of the artist's albums stands in for the
+                  // photo Last.fm no longer has; the placeholder appears only
+                  // when none of their albums has artwork either.
+                  const image = artist.portrait
                   return (
                     <li key={artist.name} className="space-y-2">
                       <a href={artist.url} target="_blank" rel="noreferrer" className="group block">

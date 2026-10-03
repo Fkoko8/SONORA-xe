@@ -25,6 +25,7 @@
  * 14 Last.fm listening data does not depend on My Library
  * 15 Top Artists carry real images
  * 16 user A cannot see or touch user B's data
+ * 17 artist artwork comes from album covers
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -731,6 +732,105 @@ const leftovers = await owner.query(
   `select count(*)::int as n from public.albums where artist like 'E2E Functional%'`,
 )
 check('cleanup removed every fixture album', leftovers[0].n, 0)
+
+/* --- 17  artist artwork comes from album covers ---------------------- */
+
+console.log('\n17  artist artwork comes from album covers')
+
+const { getArtistImages, collaborationHead } = await import('@/lib/artist-image')
+const { asUser: asUserRls, asAnonymous } = await import('@/lib/db')
+
+// Last.fm has no artist photographs, so an artist's picture is the cover of one
+// of their albums. The stand-in asset must never come back through that route.
+assert(
+  'a collaboration is shortened to the performer behind it',
+  collaborationHead('Gunna feat. Leon Bridges'),
+  'Gunna',
+)
+check('a plain name is left alone', collaborationHead('Radiohead'), null)
+check('a slash in a band name survives', collaborationHead('AC/DC'), null)
+check('a semicolon also separates', collaborationHead('Lil Uzi Vert; Nicki Minaj'), 'Lil Uzi Vert')
+check(
+  'a band that is one name joined by & is left alone',
+  collaborationHead('Simon & Garfunkel'),
+  null,
+)
+
+const portraits = await getArtistImages(['Nirvana', 'Gunna feat. Leon Bridges'])
+const placeholder = '2a96cbd8b46e442fc41c2b86b821562f.png'
+
+assert('a real artist resolves to artwork', portraits.has('nirvana'), true)
+assert(
+  'and the artwork is not Last.fm\'s stand-in',
+  [...portraits.values()].every((entry) => !entry.imageUrl.includes(placeholder)),
+  true,
+)
+assert(
+  'a collaboration resolves to artwork too',
+  portraits.has('gunna feat. leon bridges'),
+  true,
+)
+assert(
+  'both spellings end up with the same picture',
+  (await getArtistImages(['Gunna', 'Gunna feat. Leon Bridges'])).get('gunna feat. leon bridges')
+    ?.imageUrl,
+  portraits.get('gunna feat. leon bridges')?.imageUrl,
+)
+
+// An invented name may be autocorrected by Last.fm into something real, so the
+// promise is only that nothing ever comes back as the grey stand-in.
+const unknown = await getArtistImages(['E2E Functional Nobody'])
+assert(
+  'an unknown artist resolves to nothing or to a real picture',
+  [...unknown.values()].every((entry) => /^https:\/\//.test(entry.imageUrl) && !entry.imageUrl.includes(placeholder)),
+  true,
+)
+await owner.query(`delete from public.artist_images where artist_key = 'e2e functional nobody'`)
+await owner.query(`delete from public.artist_images where artist_key = 'e2e functional nobody'`)
+
+// The cache is catalog-shaped: readable with an identity, closed without one,
+// and not writable by the app role.
+await owner.query(
+  `insert into public.artist_images (artist_key, artist, image_url, source_album)
+   values ('e2e functional reader', 'E2E Functional Reader', 'https://example.test/c.png', 'Fixture')
+   on conflict (artist_key) do update set image_url = excluded.image_url`,
+)
+
+const [[readByUser]] = await asUserRls(A, [
+  owner.query(
+    `select count(*)::int as n from public.artist_images where artist_key = 'e2e functional reader'`,
+  ),
+])
+assert('an identity can read the artwork cache', readByUser.n, 1)
+
+const [[readAnonymous]] = await asAnonymous([
+  owner.query(
+    `select count(*)::int as n from public.artist_images where artist_key = 'e2e functional reader'`,
+  ),
+])
+check('without an identity the cache is closed', readAnonymous.n, 0)
+
+// The insert has to reach the database for the policy to refuse it, so it goes
+// in as a plain query and the refusal is caught around the transaction.
+let writeRefused = false
+try {
+  await asUserRls(A, [
+    owner.query(
+      `insert into public.artist_images (artist_key, artist, image_url)
+       values ('e2e functional injection', 'E2E Functional Injection', 'https://example.test/x.png')`,
+    ),
+  ])
+} catch (error) {
+  writeRefused = true
+}
+assert('the app role cannot write to the cache', writeRefused)
+
+const [polluted] = await owner.query(
+  `select count(*)::int as n from public.artist_images where artist_key = 'e2e functional injection'`,
+)
+check('and nothing was inserted', polluted.n, 0)
+
+await owner.query(`delete from public.artist_images where artist_key like 'e2e functional%'`)
 
 console.log(
   failures === 0

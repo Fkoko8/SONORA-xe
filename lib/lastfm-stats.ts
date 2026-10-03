@@ -10,6 +10,7 @@ import {
   type LfImage,
   type LfTrack,
 } from '@/lib/lastfm'
+import { getArtistImages, portraitFor } from '@/lib/artist-image'
 
 /**
  * Last.fm figures, and nothing else.
@@ -99,6 +100,13 @@ export async function getLastfmHomeStats(session: LastfmSession): Promise<Lastfm
     getRecentTracks(session, 8),
   ])
 
+  // Last.fm has no artist photos of its own, so the cover of one of the
+  // artist's albums stands in — resolved once and cached, not per render.
+  const artistImages = await getArtistImages(
+    artists.map((artist) => artist.name),
+    session,
+  )
+
   const recentTracks: LastfmHomeTrack[] = recent.track.map((track: LfTrack) => ({
     name: track.name,
     artist: lfArtistName(track.artist) ?? 'Nieznany wykonawca',
@@ -117,7 +125,7 @@ export async function getLastfmHomeStats(session: LastfmSession): Promise<Lastfm
     joinedYear: user.registered?.unixtime
       ? new Date(Number(user.registered.unixtime) * 1000).getFullYear()
       : null,
-    topArtists: artists.map((artist) => toItem(artist)),
+    topArtists: artists.map((artist) => ({ ...toItem(artist), image: portraitFor(artist, artistImages) })),
     topAlbums: albums.map((album) => toItem(album)),
     topTracks: tracks.map((track) => toItem(track, lfArtistName(track.artist))),
     recent: recentTracks,

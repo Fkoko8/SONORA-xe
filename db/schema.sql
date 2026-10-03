@@ -59,6 +59,22 @@ create index if not exists albums_category_idx on public.albums (category);
 create index if not exists albums_genre_idx on public.albums (genre);
 create index if not exists albums_artist_idx on public.albums (lower(artist));
 
+-- Artist artwork lives beside the catalog, not with a listener: Last.fm has
+-- no artist photos left, so a picture is the cover of one of the artist's
+-- albums and the answer is worth keeping between renders. Keyed by the
+-- lowercased name, with a nullable url because "this artist has no cover
+-- anywhere" is an answer too.
+create table if not exists public.artist_images (
+  artist_key text primary key,
+  artist text not null,
+  image_url text,
+  source_album text,
+  fetched_at timestamptz not null default now()
+);
+
+create index if not exists artist_images_fetched_idx
+  on public.artist_images (fetched_at);
+
 /* ------------------------------------------------------------------ */
 /* MY LIBRARY — per-user membership and all user-owned data            */
 /* ------------------------------------------------------------------ */
@@ -314,6 +330,11 @@ grant usage on schema public to sonora_app;
 revoke insert, update, delete, truncate on public.albums from sonora_app;
 grant select on public.albums to sonora_app;
 
+-- Same rule for the artwork cache: read-only for the app, written only by the
+-- resolver running on the owner connection.
+revoke insert, update, delete, truncate on public.artist_images from sonora_app;
+grant select on public.artist_images to sonora_app;
+
 -- Per-user tables keep full CRUD, scoped by the username policy below.
 grant select, insert, update, delete on public.library_albums to sonora_app;
 grant select, insert, update, delete on public.album_tracks to sonora_app;
@@ -367,6 +388,13 @@ alter table public.albums force row level security;
 
 drop policy if exists albums_catalog_read on public.albums;
 create policy albums_catalog_read on public.albums for select
+  using (coalesce(current_setting('app.username', true), '') <> '');
+
+alter table public.artist_images enable row level security;
+alter table public.artist_images force row level security;
+
+drop policy if exists artist_images_catalog_read on public.artist_images;
+create policy artist_images_catalog_read on public.artist_images for select
   using (coalesce(current_setting('app.username', true), '') <> '');
 
 /* Instance-level configuration: readable and writable by any identity. */
