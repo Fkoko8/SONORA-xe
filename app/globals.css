@@ -186,6 +186,34 @@
   img {
     max-width: 100%;
   }
+  /*
+    The same problem one level down, inside rows. A flex or grid child defaults
+    to `min-width: auto`, which means it refuses to shrink below its content: one
+    long title or artist name then decides the width of the whole row, and the
+    row ends up wider than the screen even though the page itself no longer
+    scrolls sideways. Letting text-bearing children shrink is what makes
+    `truncate` and normal wrapping actually work on a phone.
+
+    Zero specificity on purpose, so an explicit `min-w-*` in the markup still
+    wins — this only removes the implicit minimum, it does not fight the
+    layout. Buttons are excluded so their labels are never squeezed.
+  */
+  :where([class*='flex'], [class*='grid']) > :where(a, div, p, span, li, dd, dt, h1, h2, h3, input, select) {
+    min-width: 0;
+  }
+  a,
+  button {
+    max-width: 100%;
+  }
+  /*
+    A button label that does not fit on a phone should wrap rather than be cut
+    off — the two-step confirmations have the longest labels in the app.
+  */
+  @media (max-width: 767px) {
+    button {
+      white-space: normal;
+    }
+  }
   body {
     @apply bg-background text-foreground;
     background-image:

@@ -243,7 +243,7 @@ export default async function LibraryPage({
                       />
                     </Link>
 
-                    <div className="min-w-[180px] flex-1">
+                    <div className="min-w-0 flex-1 sm:min-w-[180px]">
                       <Link
                         href={`/album/${album.id}`}
                         className="block truncate text-sm font-medium hover:underline"
