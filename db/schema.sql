@@ -69,6 +69,10 @@ create table if not exists public.artist_images (
   artist text not null,
   image_url text,
   source_album text,
+  -- 'deezer' for a portrait, 'lastfm-album' for the cover of one of the
+  -- artist's albums. They are not interchangeable, and a portrait is what a
+  -- section asking for an artist actually wants.
+  source text,
   fetched_at timestamptz not null default now()
 );
 

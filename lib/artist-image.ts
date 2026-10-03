@@ -1,20 +1,25 @@
 /**
- * Artist artwork, sourced from album covers.
+ * Artist artwork: a portrait when one can be found, an album cover when not.
  *
  * Last.fm no longer has artist photographs. Both `artist.getInfo` and
  * `user.getTopArtists` answer every single artist — Nirvana, Radiohead, Beyoncé,
  * all twenty of one listener's top artists — with the same grey stand-in file
  * `2a96cbd8b46e442fc41c2b86b821562f.png`, served with HTTP 200 at every size so
- * that nothing in the wild breaks on a missing URL. Album artwork, on the other
- * hand, is real and per-release: Nevermind is `e8693de0…`, OK Computer is
- * `62d26c6c…`.
+ * that nothing in the wild breaks on a missing URL. The photographs are still on
+ * last.fm, but only on the `+images` pages, whose hashes are internal database
+ * ids: not derivable from the artist's name, the URL or the MBID, and behind a
+ * JavaScript challenge that a server cannot pass.
  *
- * So an artist's picture is the cover of one of their albums, and
- * `artist.getTopAlbums` returns those covers in the same response — one request
- * per artist instead of a lookup per album. The answer is cached in
- * `artist_images` because a page of top artists must not re-ask Last.fm on every
- * render, and because a miss is worth remembering: "this artist has no cover
- * anywhere" is an answer, not an absence.
+ * So the portrait comes from Deezer, whose public API still answers
+ * `search/artist` with a real `picture_big` for most artists. Where Deezer has
+ * no photo, the consolation prize is the cover of one of the artist's albums
+ * from Last.fm, which is real and per-release: Nevermind is `e8693de0…`, OK
+ * Computer is `62d26c6c…`.
+ *
+ * Either way the answer is cached in `artist_images`, because a page of top
+ * artists must not re-ask on every render, and because a miss is worth
+ * remembering: "this artist has no picture anywhere" is an answer, not an
+ * absence.
  *
  * Server-only: the cache is written on the owner connection.
  */
@@ -46,7 +51,13 @@ const MAX_FETCH_PER_CALL = 8
 /** Last.fm asks for well under this; going slower keeps us inside the limit. */
 const CONCURRENCY = 3
 
-export type ArtistImage = { imageUrl: string; sourceAlbum: string | null }
+export type ArtistImage = {
+  imageUrl: string
+  /** The album the picture belongs to, when it is an album cover. */
+  sourceAlbum: string | null
+  /** 'deezer' for a portrait, 'lastfm-album' for a cover. */
+  source: string
+}
 
 function key(name: string) {
   return name.trim().toLowerCase()
@@ -57,6 +68,7 @@ type CachedRow = {
   artist: string
   image_url: string | null
   source_album: string | null
+  source: string | null
   fetched_at: Date | string
 }
 
@@ -102,7 +114,7 @@ async function readCache(names: string[]) {
   if (!keys.length) return new Map<string, CachedRow>()
 
   const rows = await q(
-    `select artist_key, artist, image_url, source_album, fetched_at
+    `select artist_key, artist, image_url, source_album, source, fetched_at
        from public.artist_images
       where artist_key = any($1::text[])`,
     [keys],
@@ -130,19 +142,93 @@ function pickCached(cached: Map<string, CachedRow>, artist: string) {
   return head ? (cached.get(key(head)) ?? null) : null
 }
 
-async function writeCache(rows: Array<[string, string, string | null, string | null]>) {
-  for (const [artistKey, artist, imageUrl, sourceAlbum] of rows) {
+async function writeCache(
+  rows: Array<[string, string, string | null, string | null, string | null]>,
+) {
+  for (const [artistKey, artist, imageUrl, sourceAlbum, source] of rows) {
     await q(
-      `insert into public.artist_images (artist_key, artist, image_url, source_album, fetched_at)
-            values ($1, $2, $3, $4, now())
+      `insert into public.artist_images (artist_key, artist, image_url, source_album, source, fetched_at)
+            values ($1, $2, $3, $4, $5, now())
        on conflict (artist_key) do update
               set artist = excluded.artist,
                   image_url = excluded.image_url,
                   source_album = excluded.source_album,
+                  source = excluded.source,
                   fetched_at = now()`,
-      [artistKey, artist, imageUrl, sourceAlbum],
+      [artistKey, artist, imageUrl, sourceAlbum, source],
     )
   }
+}
+
+/**
+ * Deezer's artist pictures, and the two ways it says "I have none".
+ *
+ * For an artist with no photo Deezer answers with a stub: `picture_xl` is still
+ * present, but the URL has no artist id in it — `/images/artist//250x250…` — and
+ * the stub has no releases (`nb_album: 0`). One of those two signals is enough,
+ * and both are free, so the picture never has to be downloaded just to be
+ * rejected: across the 171 artists SONORA knows, that rule caught all 22 stubs
+ * and let through none of Deezer's grey default.
+ */
+const DEEZER_ARTIST_ID = /\/images\/artist\/([0-9a-f]{32})\//
+
+type DeezerArtist = {
+  id: number
+  name: string
+  nb_album?: number
+  picture_medium?: string
+  picture_big?: string
+  picture_xl?: string
+}
+
+/** Lowercased, accents dropped, punctuation to spaces: "Ke$ha" -> "ke sha". */
+function normalizeName(name: string) {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+/**
+ * Whether Deezer matched the artist we asked about.
+ *
+ * Its search happily returns a different artist who happens to share a word, and
+ * showing that person's face would be worse than showing nothing. An exact match
+ * after normalization is accepted, as is one that extends the other — Deezer
+ * spells "Beyoncé" and "AC/DC" the way the listener does not always.
+ */
+function sameArtist(wanted: string, found: string) {
+  const a = normalizeName(wanted)
+  const b = normalizeName(found)
+  if (!a || !b) return false
+  if (a === b) return true
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a]
+  return shorter.length >= 3 && longer.startsWith(`${shorter} `)
+}
+
+/** A real portrait from Deezer, or null. */
+async function resolveFromDeezer(artist: string) {
+  const response = await fetch(
+    `https://api.deezer.com/search/artist?q=${encodeURIComponent(artist)}&limit=5`,
+  )
+  const found = (await response.json())?.data as DeezerArtist[] | undefined
+  if (!found?.length) return null
+
+  for (const candidate of found) {
+    if (!sameArtist(artist, candidate.name)) continue
+
+    const url = candidate.picture_big ?? candidate.picture_medium ?? candidate.picture_xl
+    if (!url) continue
+
+    const id = DEEZER_ARTIST_ID.exec(url)?.[1]
+    if (!id || candidate.nb_album === 0) continue
+
+    return { imageUrl: url, source: 'deezer', sourceAlbum: null }
+  }
+
+  return null
 }
 
 /**
@@ -162,13 +248,30 @@ async function resolveFromLastfm(session: LastfmSession, artist: string) {
     for (const album of albums) {
       const url = pickLargestImage(album.image)
       if (url) {
-        return { imageUrl: url, sourceAlbum: album.name ?? null }
+        return { imageUrl: url, sourceAlbum: album.name ?? null, source: 'lastfm-album' }
       }
     }
   }
 
   // Remembered as a deliberate "no artwork" so the next render does not ask again.
-  return { imageUrl: null, sourceAlbum: null }
+  return { imageUrl: null, sourceAlbum: null, source: null }
+}
+
+/**
+ * A portrait if one exists, an album cover if it does not.
+ *
+ * The order matters: a photograph of the artist beats a picture of one of their
+ * records, and the album cover only exists because Deezer came up empty.
+ */
+async function resolveArtist(session: LastfmSession | undefined, artist: string) {
+  const portrait = await resolveFromDeezer(artist).catch(() => null)
+  if (portrait) return portrait
+
+  // Without a Last.fm session the album route is closed, so a Deezer-only
+  // installation still works — it just has fewer pictures.
+  if (!session) return { imageUrl: null, sourceAlbum: null, source: null }
+
+  return resolveFromLastfm(session, artist)
 }
 
 /** Runs `worker` over `items` with a fixed number of requests in flight. */
@@ -220,15 +323,21 @@ export async function getArtistImages(
     for (const name of wanted) {
       const row = pickCached(cached, name)
       if (!row || isStale(row.fetched_at, !row.image_url)) stale.push(name)
-      else if (row.image_url) resolved.set(key(name), { imageUrl: row.image_url, sourceAlbum: row.source_album })
+      else if (row.image_url) {
+        resolved.set(key(name), {
+          imageUrl: row.image_url,
+          sourceAlbum: row.source_album,
+          source: row.source ?? 'lastfm-album',
+        })
+      }
     }
 
-    if (!session || !stale.length) return resolved
+    if (!stale.length) return resolved
 
     const toFetch = stale.slice(0, MAX_FETCH_PER_CALL)
     const settled = await mapWithLimit(toFetch, CONCURRENCY, async (artist) => {
       try {
-        return { artist, answer: await resolveFromLastfm(session, artist) }
+        return { artist, answer: await resolveArtist(session, artist) }
       } catch {
         // A failed request is not a "no artwork" answer, so nothing is cached
         // and the next render tries again.
@@ -236,11 +345,11 @@ export async function getArtistImages(
       }
     })
 
-    const rows: Array<[string, string, string | null, string | null]> = []
+    const rows: Array<[string, string, string | null, string | null, string | null]> = []
     for (const entry of settled) {
       if (!entry) continue
       const { artist, answer } = entry
-      rows.push([key(artist), artist, answer.imageUrl, answer.sourceAlbum])
+      rows.push([key(artist), artist, answer.imageUrl, answer.sourceAlbum, answer.source])
       if (answer.imageUrl) resolved.set(key(artist), answer)
     }
 

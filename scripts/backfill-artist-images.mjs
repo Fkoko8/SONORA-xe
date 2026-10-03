@@ -10,6 +10,7 @@
  *   pnpm artists:backfill            # every artist we know about
  *   pnpm artists:backfill 20         # stop after 20 (dry run of the pace)
  *   pnpm artists:backfill --refresh  # re-check the ones with no artwork
+ *   pnpm artists:backfill --all      # forget every answer and ask again
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -74,7 +75,12 @@ const only = arg !== undefined && Number.isNaN(Number(arg)) ? arg : null
 // A miss is worth retrying once the lookup got smarter — collaborations used to
 // come back empty and are resolved through the performer's albums now — so
 // `--refresh` drops the empty answers and lets them be asked again.
-if (process.argv.includes('--refresh')) {
+if (process.argv.includes('--all')) {
+  // For when the sources themselves improve: an album cover cached yesterday
+  // should be replaced by a portrait today.
+  await q('delete from public.artist_images')
+  console.log('Cache wyczyszczony — każdy artysta zostanie zapytany od nowa.')
+} else if (process.argv.includes('--refresh')) {
   await q('delete from public.artist_images where image_url is null')
   const left = await q('select count(*)::int as n from public.artist_images where image_url is null')
   console.log('Wyczyszczono puste odpowiedzi; zostało:', left[0].n)
@@ -99,6 +105,8 @@ console.log(`Artyści do obsługi: ${artists.length}`)
 let done = 0
 let found = 0
 let missing = 0
+let portraits = 0
+let covers = 0
 
 for (let index = 0; index < artists.length; index += BATCH) {
   if (done >= limit) break
@@ -111,19 +119,24 @@ for (let index = 0; index < artists.length; index += BATCH) {
   })
 
   for (const artist of batch) {
-    if (images.has(artist.toLowerCase())) {
+    const answer = images.get(artist.toLowerCase())
+    if (answer) {
       found += 1
-      const { sourceAlbum } = images.get(artist.toLowerCase())
-      console.log(`  ✓ ${artist} — okładka: ${sourceAlbum}`)
+      const what =
+        answer.source === 'deezer' ? 'portret (Deezer)' : `okładka: ${answer.sourceAlbum}`
+      if (answer.source === 'deezer') portraits += 1
+      else covers += 1
+      console.log(`  ✓ ${artist} — ${what}`)
     } else {
       missing += 1
-      console.log(`  · ${artist} — brak okładki w Last.fm`)
+      console.log(`  · ${artist} — brak zdjęcia`)
     }
     done += 1
   }
 }
 
-console.log(`\nZ obsłużonych ${done}: ${found} z okładką, ${missing} bez.`)
+console.log(`\nZ obsłużonych ${done}: ${found} z zdjęciem, ${missing} bez.`)
+console.log(`  portretów: ${portraits} | okładek albumów: ${covers}`)
 
 const cached = await q('select count(*)::int as n from public.artist_images')
 console.log(`W cache: ${cached[0].n} artystów.`)

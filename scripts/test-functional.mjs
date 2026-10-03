@@ -25,7 +25,7 @@
  * 14 Last.fm listening data does not depend on My Library
  * 15 Top Artists carry real images
  * 16 user A cannot see or touch user B's data
- * 17 artist artwork comes from album covers
+ * 17 artist artwork: a portrait, or an album cover
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -735,7 +735,7 @@ check('cleanup removed every fixture album', leftovers[0].n, 0)
 
 /* --- 17  artist artwork comes from album covers ---------------------- */
 
-console.log('\n17  artist artwork comes from album covers')
+console.log('\n17  artist artwork: a portrait, or an album cover')
 
 const { getArtistImages, collaborationHead } = await import('@/lib/artist-image')
 const { asUser: asUserRls, asAnonymous } = await import('@/lib/db')
@@ -756,13 +756,32 @@ check(
   null,
 )
 
-const portraits = await getArtistImages(['Nirvana', 'Gunna feat. Leon Bridges'])
+const portraits = await getArtistImages(['Ken Carson', 'Nirvana', 'Gunna feat. Leon Bridges'])
 const placeholder = '2a96cbd8b46e442fc41c2b86b821562f.png'
 
 assert('a real artist resolves to artwork', portraits.has('nirvana'), true)
 assert(
   'and the artwork is not Last.fm\'s stand-in',
   [...portraits.values()].every((entry) => !entry.imageUrl.includes(placeholder)),
+  true,
+)
+
+// Deezer is tried first, because a photograph of the artist beats a picture of
+// one of their records. Its "no photo" answer is a stub with no artist id in the
+// URL, so a stub can never masquerade as a portrait.
+const deezerId = /\/images\/artist\/[0-9a-f]{32}\//
+const ken = portraits.get('ken carson')
+assert('an artist with a photograph gets the portrait', ken?.source, 'deezer')
+assert(
+  'and the portrait is a real Deezer picture, not their default',
+  Boolean(ken && deezerId.test(ken.imageUrl)),
+  true,
+)
+assert(
+  'a fallback to an album cover is labelled as such',
+  [...portraits.values()].every(
+    (entry) => entry.source === 'deezer' || (entry.source === 'lastfm-album' && entry.sourceAlbum),
+  ),
   true,
 )
 assert(
@@ -787,6 +806,11 @@ assert(
 )
 await owner.query(`delete from public.artist_images where artist_key = 'e2e functional nobody'`)
 await owner.query(`delete from public.artist_images where artist_key = 'e2e functional nobody'`)
+
+const [cachedRow] = await owner.query(
+  `select source from public.artist_images where artist_key = 'ken carson'`,
+)
+assert('the cache remembers where the picture came from', cachedRow.source, 'deezer')
 
 // The cache is catalog-shaped: readable with an identity, closed without one,
 // and not writable by the app role.
