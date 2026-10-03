@@ -1,4 +1,4 @@
-import { Database, Dices, Link2, Music4, Settings as SettingsIcon, Sliders, RefreshCw } from 'lucide-react'
+import { Database, Dices, History, Link2, Music4, Settings as SettingsIcon, Sliders, RefreshCw } from 'lucide-react'
 
 import { disconnectAction, syncNowAction } from '@/app/actions'
 import { SyncButton } from '@/app/dashboard/sync-button'
@@ -21,7 +21,7 @@ import {
   ROCK_CATEGORY,
   ROCK_GENRE_COUNT,
 } from '@/lib/rock-catalogue'
-import { getSyncState } from '@/lib/scrobbles'
+import { getSyncHistory, getSyncState } from '@/lib/scrobbles'
 import { hasDatabase } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
@@ -34,13 +34,14 @@ function formatDateTime(iso: string | null) {
 export default async function SettingsPage() {
   const session = await requireSession()
 
-  const [user, sync, preferences, stats, rockCount, unmatched] = await Promise.all([
+  const [user, sync, preferences, stats, rockCount, unmatched, syncHistory] = await Promise.all([
     getUserInfo(session).catch(() => null),
     getSyncState(session.name).catch(() => null),
     getPreferences(session.name).catch(() => DEFAULT_PREFERENCES),
     getLibraryStats(session.name).catch(() => null),
     countAlbums(session.name, { category: ROCK_CATEGORY }).catch(() => 0),
     countUnmatched(session.name).catch(() => 0),
+    getSyncHistory(session.name, 8).catch(() => []),
   ])
 
   const syncForm = syncNowAction.bind(null, {})
@@ -125,6 +126,34 @@ export default async function SettingsPage() {
             <p className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
               Ostatni błąd synchronizacji: {sync.lastError}
             </p>
+          ) : null}
+
+          {syncHistory.length > 0 ? (
+            <div className="mt-4 rounded-xl border border-border/60 bg-background/40 px-4 py-3">
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <History className="size-3.5" />
+                Historia synchronizacji
+              </p>
+              <ul className="mt-2 space-y-1.5">
+                {syncHistory.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="text-muted-foreground">
+                      {formatDateTime(entry.createdAt)}
+                    </span>
+                    {entry.error ? (
+                      <span className="text-amber-400">Błąd: {entry.error}</span>
+                    ) : (
+                      <span className="text-emerald-400">
+                        +{entry.inserted} nowych scrobble'i
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
 
           <div className="mt-5 flex flex-wrap items-start gap-3">

@@ -7,10 +7,21 @@ import {
 } from '@/lib/albums'
 import {
   getMonthlyActivity,
+  getDailyActivity,
+  getYearlyActivity,
   getTopScrobbledArtists,
   getTopScrobbledTracks,
+  getMostReturnedAlbums,
+  getLongestPostponed,
+  type DailyActivityPoint,
   type ListeningActivityPoint,
+  type YearlyActivityPoint,
 } from '@/lib/scrobbles'
+import {
+  getListenedTrend,
+  getRatingTrend,
+  type RatingTrendPoint,
+} from '@/lib/album-events'
 
 export type ListeningTimeEstimate = {
   totalMs: number
@@ -49,6 +60,25 @@ export type StatisticsBundle = {
   topTracks: Array<{ track: string; artist: string; scrobbles: number }>
   genres: GenreSlice[]
   activity: ListeningActivityPoint[]
+  dailyActivity: DailyActivityPoint[]
+  yearlyActivity: YearlyActivityPoint[]
+  ratingTrend: RatingTrendPoint[]
+  listenedTrend: Array<{ month: string; total: number }>
+  mostReturned: Array<{
+    id: string
+    title: string
+    artist: string
+    coverUrl: string | null
+    scrobbles: number
+  }>
+  longestPostponed: Array<{
+    id: string
+    title: string
+    artist: string
+    coverUrl: string | null
+    year: number | null
+    addedAt: string
+  }>
   ratingDistribution: Array<{ bucket: number; count: number }>
   highestRated: HighestRated[]
   ratingVsPlays: ScatterPoint[]
@@ -154,6 +184,12 @@ export async function getStatistics(username: string): Promise<StatisticsBundle>
     topTracks,
     genres,
     activity,
+    dailyActivity,
+    yearlyActivity,
+    ratingTrend,
+    listenedTrend,
+    mostReturned,
+    longestPostponed,
     ratingDistribution,
     highestRated,
   ] = await Promise.all([
@@ -165,6 +201,12 @@ export async function getStatistics(username: string): Promise<StatisticsBundle>
     getTopScrobbledTracks(username, 10),
     getGenres(username),
     getMonthlyActivity(username, 12),
+    getDailyActivity(username, 30),
+    getYearlyActivity(username),
+    getRatingTrend(username, 12),
+    getListenedTrend(username, 12),
+    getMostReturnedAlbums(username, 8),
+    getLongestPostponed(username, 8),
     getRatingDistribution(username),
     getHighestRated(username, 10),
   ])
@@ -191,6 +233,12 @@ export async function getStatistics(username: string): Promise<StatisticsBundle>
     topTracks,
     genres,
     activity,
+    dailyActivity,
+    yearlyActivity,
+    ratingTrend,
+    listenedTrend,
+    mostReturned,
+    longestPostponed,
     ratingDistribution,
     highestRated,
     ratingVsPlays,

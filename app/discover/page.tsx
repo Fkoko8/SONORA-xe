@@ -12,8 +12,12 @@ import {
   getTopArtists,
   searchAlbum,
   searchArtist,
+  searchTrack,
+  lfArtistName,
+  lfAlbumName,
   type LastfmSession,
 } from '@/lib/lastfm'
+import { listAlbums } from '@/lib/albums'
 import { searchReleaseGroups } from '@/lib/musicbrainz'
 
 export const dynamic = 'force-dynamic'
@@ -89,6 +93,37 @@ async function loadRecommended(session: LastfmSession) {
   return { basedOn: top.map((artist) => artist.name), albums: dedupe(albums).slice(0, 12) }
 }
 
+/**
+ * "Because you rated…" — starts from the artists of the user's highest-rated
+ * library albums and walks Last.fm's similarity graph. Every input is real:
+ * the rating comes from SONORA, the similarity from Last.fm.
+ */
+async function loadRatedRecommendations(session: LastfmSession) {
+  const rated = await listAlbums(session.name, {
+    sort: 'rating',
+    limit: 5,
+  }).catch(() => [])
+
+  const ratedArtists = [...new Set(rated.map((album) => album.artist))].slice(0, 3)
+  const albums: Array<{ title: string; artist: string; coverUrl?: string | null }> = []
+
+  for (const artist of ratedArtists) {
+    const similar = await safe(getSimilarArtists(session, artist, 3), [])
+    for (const entry of similar.slice(0, 2)) {
+      const topAlbums = await safe(getArtistTopAlbums(session, entry.name, 1), [])
+      for (const album of topAlbums) {
+        albums.push({
+          title: album.name,
+          artist: extractArtistName(album) ?? entry.name,
+          coverUrl: album.image?.[3]?.['#text'] || null,
+        })
+      }
+    }
+  }
+
+  return { basedOn: ratedArtists, albums: dedupe(albums).slice(0, 9) }
+}
+
 function extractArtistName(album: { artist?: unknown }) {
   const artist = album.artist
   if (typeof artist === 'string') return artist
@@ -140,8 +175,15 @@ export default async function DiscoverPage({
 
   /* --- recommendations -------------------------------------------------- */
   let recommended: Awaited<ReturnType<typeof loadRecommended>> = { basedOn: [], albums: [] }
+  let ratedBased: Awaited<ReturnType<typeof loadRatedRecommendations>> = {
+    basedOn: [],
+    albums: [],
+  }
   if (view === 'recommended') {
-    recommended = await loadRecommended(session)
+    ;[recommended, ratedBased] = await Promise.all([
+      loadRecommended(session),
+      loadRatedRecommendations(session),
+    ])
   }
 
   /* --- genre browsing --------------------------------------------------- */
@@ -159,13 +201,21 @@ export default async function DiscoverPage({
   const query = params.q?.trim() ?? ''
   let artistHits: Array<{ name: string; url: string }> = []
   let albumHits: Array<{ title: string; artist: string; coverUrl?: string | null; mbid?: string | null }> = []
+  let trackHits: Array<{ title: string; artist: string; album: string | null }> = []
 
   if (view === 'search' && query.length >= 2) {
-    const [lfmArtists, lfmAlbums, mbResults] = await Promise.all([
+    const [lfmArtists, lfmAlbums, lfmTracks, mbResults] = await Promise.all([
       safe(searchArtist(session, query, 6), []),
       safe(searchAlbum(session, query, 6), []),
+      safe(searchTrack(session, query, 8), []),
       safe(searchReleaseGroups(query, 6), []),
     ])
+
+    trackHits = lfmTracks.map((track) => ({
+      title: track.name,
+      artist: lfArtistName(track.artist) ?? 'Nieznany wykonawca',
+      album: lfAlbumName(track.album),
+    }))
 
     artistHits = lfmArtists.map((artist) => ({ name: artist.name, url: artist.url }))
     albumHits = dedupe([
@@ -263,7 +313,9 @@ export default async function DiscoverPage({
 
         {view === 'recommended' ? (
           <section className="mt-8">
-            <h2 className="font-display text-lg font-semibold tracking-tight">Dla Ciebie</h2>
+            <h2 className="font-display text-lg font-semibold tracking-tight">
+              Bo słuchałeś tych wykonawców
+            </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {recommended.basedOn.length > 0
                 ? `Na podstawie wykonawców: ${recommended.basedOn.join(', ')}`
@@ -277,6 +329,23 @@ export default async function DiscoverPage({
             ) : (
               <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {recommended.albums.map((album) => (
+                  <AlbumTile key={`${album.artist}-${album.title}`} {...album} />
+                ))}
+              </ul>
+            )}
+
+            <h2 className="font-display mt-8 text-lg font-semibold tracking-tight">
+              Bo wysoko oceniłeś ich albumy
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {ratedBased.basedOn.length > 0
+                ? `Od artystów Twoich najlepiej ocenionych albumów: ${ratedBased.basedOn.join(', ')}`
+                : 'Oceń kilka albumów, a pojawią się tu rekomendacje na ich podstawie.'}
+            </p>
+
+            {ratedBased.albums.length === 0 ? null : (
+              <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {ratedBased.albums.map((album) => (
                   <AlbumTile key={`${album.artist}-${album.title}`} {...album} />
                 ))}
               </ul>
@@ -356,7 +425,7 @@ export default async function DiscoverPage({
             </form>
 
             {query.length >= 2 ? (
-              <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_2fr]">
+              <div className="mt-6 grid gap-8 lg:grid-cols-3">
                 <div>
                   <h3 className="font-display text-base font-semibold tracking-tight">Wykonawcy</h3>
                   {artistHits.length === 0 ? (
@@ -374,6 +443,28 @@ export default async function DiscoverPage({
                             <Users className="size-3.5 text-muted-foreground" />
                             {artist.name}
                           </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="font-display text-base font-semibold tracking-tight">Utwory</h3>
+                  {trackHits.length === 0 ? (
+                    <p className="mt-3 text-sm text-muted-foreground">Brak wyników.</p>
+                  ) : (
+                    <ul className="mt-3 space-y-2">
+                      {trackHits.map((track, index) => (
+                        <li
+                          key={`${track.artist}-${track.title}-${index}`}
+                          className="flex items-center gap-2 text-sm"
+                        >
+                          <Music4 className="size-3.5 shrink-0 text-muted-foreground" />
+                          <span className="min-w-0 flex-1 truncate">
+                            {track.title}
+                            <span className="text-muted-foreground"> — {track.artist}</span>
+                          </span>
                         </li>
                       ))}
                     </ul>

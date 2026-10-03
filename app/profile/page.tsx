@@ -13,6 +13,7 @@ import {
 
 import { CredentialsPanel } from '@/app/profile/credentials-panel'
 import { PasswordPanel } from '@/app/profile/account-panel'
+import { DangerZonePanel } from '@/app/profile/danger-panel'
 import { AppNav } from '@/components/app-nav'
 import { getLibraryStats } from '@/lib/albums'
 import { MIN_PASSWORD_LENGTH, getLastfmLink, getLastfmLinkState } from '@/lib/accounts'
@@ -127,6 +128,15 @@ export default async function ProfilePage() {
 
           <div className="mt-5 border-t border-border/60 pt-5">
             <PasswordPanel minLength={MIN_PASSWORD_LENGTH} />
+          </div>
+
+          <div className="mt-5 border-t border-border/60 pt-5">
+            <h3 className="font-display text-base font-semibold tracking-tight">
+              Strefa niebezpieczna
+            </h3>
+            <div className="mt-3">
+              <DangerZonePanel login={account.login} />
+            </div>
           </div>
         </section>
 

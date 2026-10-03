@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { ALBUM_STATUSES, createAlbum, listAlbums, type AlbumStatus } from '@/lib/albums'
+import { addAlbumToCollection, createCollection, listCollections } from '@/lib/collections'
+import { csvToObjects } from '@/lib/csv'
 import { requireSession } from '@/lib/auth'
 import {
   getPreferences,
@@ -63,6 +65,7 @@ export async function saveRouletteFiltersAction(
   const scopeRaw = String(formData.get('scope') ?? 'unlistened')
   const category = String(formData.get('category') ?? '').trim()
   const artist = String(formData.get('artist') ?? '').trim()
+  const genre = String(formData.get('genre') ?? '').trim()
   const yearFrom = Number(String(formData.get('yearFrom') ?? ''))
   const yearTo = Number(String(formData.get('yearTo') ?? ''))
 
@@ -72,6 +75,7 @@ export async function saveRouletteFiltersAction(
       : 'unlistened',
     category: category || undefined,
     artist: artist || undefined,
+    genre: genre || undefined,
     yearFrom: Number.isFinite(yearFrom) && yearFrom > 0 ? yearFrom : undefined,
     yearTo: Number.isFinite(yearTo) && yearTo > 0 ? yearTo : undefined,
   }
@@ -145,6 +149,7 @@ const importSchema = z.object({
         cover_url: z.string().max(1000).nullable().optional(),
         status: z.enum(ALBUM_STATUSES).optional(),
         rating: z.number().min(1).max(10).nullable().optional(),
+        rank_position: z.number().int().min(1).nullable().optional(),
         is_favorite: z.boolean().optional(),
         review: z.string().max(5000).nullable().optional(),
         notes: z.string().max(5000).nullable().optional(),
@@ -152,7 +157,88 @@ const importSchema = z.object({
       }),
     )
     .max(2000),
+  collections: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(120),
+        albums: z
+          .array(
+            z.object({
+              title: z.string().trim().min(1).max(300),
+              artist: z.string().trim().min(1).max(300),
+              position: z.number().int().min(0).optional(),
+            }),
+          )
+          .max(2000)
+          .optional(),
+      }),
+    )
+    .max(100)
+    .optional(),
 })
+
+type ImportAlbum = z.infer<typeof importSchema>['albums'][number]
+
+/**
+ * CSV rows arrive as strings; this normalizes them into the same shape the
+ * JSON schema validates, so both formats share one merge path.
+ */
+function csvToAlbums(text: string): ImportAlbum[] {
+  const rows = csvToObjects(text)
+  if (rows.length === 0) {
+    throw new Error('Plik CSV nie ma wiersza nagłówków albo jest pusty.')
+  }
+
+  const allowedHeaders = new Set([
+    'title',
+    'artist',
+    'year',
+    'category',
+    'genre',
+    'cover_url',
+    'status',
+    'rating',
+    'rank_position',
+    'is_favorite',
+    'review',
+    'notes',
+    'played_count',
+  ])
+
+  const headers = Object.keys(rows[0])
+  const hasTitle = headers.includes('title')
+  const hasArtist = headers.includes('artist')
+  if (!hasTitle || !hasArtist) {
+    throw new Error('CSV musi mieć kolumny „title” i „artist”.')
+  }
+  if (headers.some((header) => !allowedHeaders.has(header))) {
+    const unknown = headers.find((header) => !allowedHeaders.has(header))
+    throw new Error(`Nieznana kolumna w CSV: „${unknown}”.`)
+  }
+
+  return rows.map((row) => {
+    const year = row.year ? Number(row.year) : null
+    const rating = row.rating ? Number(row.rating.replace(',', '.')) : null
+    const rank = row.rank_position ? Number(row.rank_position) : null
+    const played = row.played_count ? Number(row.played_count) : 0
+
+    return {
+      title: row.title ?? '',
+      artist: row.artist ?? '',
+      year: Number.isFinite(year) ? year : null,
+      category: row.category || null,
+      genre: row.genre || null,
+      cover_url: row.cover_url || null,
+      status: (row.status as AlbumStatus | undefined) || undefined,
+      rating: Number.isFinite(rating) ? rating : null,
+      rank_position: Number.isFinite(rank) ? rank : null,
+      is_favorite: row.is_favorite === '1' || row.is_favorite === 'true',
+      review: row.review || null,
+      notes: row.notes || null,
+      played_count: Number.isFinite(played) ? played : 0,
+    }
+  })
+}
 
 export async function importDataAction(
   _prev: SettingsState,
@@ -162,17 +248,28 @@ export async function importDataAction(
   const file = formData.get('file')
 
   if (!(file instanceof File) || file.size === 0) {
-    return { error: 'Wybierz plik JSON z eksportu.' }
+    return { error: 'Wybierz plik JSON albo CSV z eksportu.' }
   }
   if (file.size > 5_000_000) {
     return { error: 'Plik jest zbyt duży (limit 5 MB).' }
   }
 
+  const text = await file.text()
+  const isCsv = file.name.toLowerCase().endsWith('.csv') || text.trimStart().startsWith('title,')
+
   let payload: unknown
-  try {
-    payload = JSON.parse(await file.text())
-  } catch {
-    return { error: 'Plik nie jest poprawnym JSON-em.' }
+  if (isCsv) {
+    try {
+      payload = { albums: csvToAlbums(text) }
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : 'Nie udało się odczytać CSV.' }
+    }
+  } else {
+    try {
+      payload = JSON.parse(text)
+    } catch {
+      return { error: 'Plik nie jest poprawnym JSON-em.' }
+    }
   }
 
   const parsed = importSchema.safeParse(payload)
@@ -184,9 +281,9 @@ export async function importDataAction(
 
   // Merge by design: existing albums are left untouched, so an import can never
   // silently overwrite ratings or reviews the user wrote by hand.
-  const existing = await listAlbums(session.name, { limit: 200 })
-  const known = new Set(
-    existing.map((album) => `${album.artist.toLowerCase()}::${album.title.toLowerCase()}`),
+  const existing = await listAlbums(session.name, { limit: 200, sort: 'recent' })
+  const known = new Map(
+    existing.map((album) => [`${album.artist.toLowerCase()}::${album.title.toLowerCase()}`, album.id]),
   )
 
   let imported = 0
@@ -200,7 +297,7 @@ export async function importDataAction(
     }
 
     try {
-      await createAlbum(session.name, {
+      const created = await createAlbum(session.name, {
         title: album.title,
         artist: album.artist,
         year: album.year ?? null,
@@ -209,14 +306,41 @@ export async function importDataAction(
         cover_url: album.cover_url ?? null,
         status: album.status ?? 'want_to_listen',
         rating: album.rating ?? null,
+        rank_position: album.rank_position ?? null,
         is_favorite: album.is_favorite ?? false,
         review: album.review ?? null,
         notes: album.notes ?? null,
       })
-      known.add(key)
+      if (created) known.set(key, created.id)
       imported += 1
     } catch {
       skipped += 1
+    }
+  }
+
+  // Collections ride along with JSON backups; they are rebuilt by name and
+  // membership is merged the same way albums are.
+  let collectionsImported = 0
+  if (parsed.data.collections?.length) {
+    const existingCollections = await listCollections(session.name).catch(() => [])
+    const byName = new Map(existingCollections.map((entry) => [entry.name.toLowerCase(), entry.id]))
+
+    for (const collection of parsed.data.collections) {
+      let collectionId = byName.get(collection.name.toLowerCase())
+      if (!collectionId) {
+        const created = await createCollection(session.name, collection.name).catch(() => null)
+        if (!created) continue
+        collectionId = created.id
+        byName.set(collection.name.toLowerCase(), collectionId)
+        collectionsImported += 1
+      }
+
+      for (const entry of collection.albums ?? []) {
+        const albumId = known.get(`${entry.artist.toLowerCase()}::${entry.title.toLowerCase()}`)
+        if (albumId) {
+          await addAlbumToCollection(session.name, collectionId, albumId).catch(() => {})
+        }
+      }
     }
   }
 
@@ -224,9 +348,10 @@ export async function importDataAction(
   revalidatePath('/library')
   revalidatePath('/dashboard')
 
-  return {
-    message: `Zaimportowano ${imported} albumów, pominięto ${skipped} (duplikaty lub błędy).`,
-  }
+  const parts = [`Zaimportowano ${imported} albumów, pominięto ${skipped} (duplikaty lub błędy)`]
+  if (collectionsImported > 0) parts.push(`${collectionsImported} kolekcji`)
+
+  return { message: `${parts.join(', ')}.` }
 }
 
 /**

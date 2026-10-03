@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import {
   ALBUM_STATUSES,
+  bulkUpdateAlbums,
   createAlbum,
   deleteAlbum,
   getAlbum,
@@ -15,6 +16,7 @@ import {
   toggleFavorite,
   updateAlbum,
   type AlbumStatus,
+  type BulkOperation,
 } from '@/lib/albums'
 import { requireSession } from '@/lib/auth'
 import { LastfmError } from '@/lib/lastfm'
@@ -419,4 +421,63 @@ export async function seedRankingAction(): Promise<void> {
   const session = await requireSession()
   await seedRankPositions(session.name)
   revalidatePath('/rankings')
+}
+
+/* ------------------------------------------------------------------ */
+/* Bulk operations                                                     */
+/* ------------------------------------------------------------------ */
+
+export async function bulkAlbumsAction(
+  _prev: LibraryState,
+  formData: FormData,
+): Promise<LibraryState> {
+  const session = await requireSession()
+
+  const ids = formData
+    .getAll('ids')
+    .map((value) => String(value))
+    .filter(Boolean)
+
+  if (ids.length === 0) {
+    return { error: 'Nie zaznaczono żadnych albumów.' }
+  }
+  if (ids.length > 200) {
+    return { error: 'Za dużo albumów naraz — maksimum 200.' }
+  }
+
+  const op = String(formData.get('op') ?? '')
+  let operation: BulkOperation
+
+  if (op === 'delete') {
+    if (formData.get('confirm') !== 'yes') {
+      return { error: 'Potwierdź masowe usunięcie.' }
+    }
+    operation = { type: 'delete' }
+  } else if (op === 'status') {
+    const status = String(formData.get('status') ?? '')
+    if (!ALBUM_STATUSES.includes(status as AlbumStatus)) {
+      return { error: 'Nieznany status.' }
+    }
+    operation = { type: 'status', status: status as AlbumStatus }
+  } else if (op === 'favorite') {
+    operation = { type: 'favorite', favorite: formData.get('favorite') === 'true' }
+  } else {
+    return { error: 'Nieznana operacja.' }
+  }
+
+  try {
+    const updated = await bulkUpdateAlbums(session.name, ids, operation)
+
+    revalidatePath('/library')
+    revalidatePath('/dashboard')
+    revalidatePath('/rankings')
+    revalidatePath('/statistics')
+
+    if (operation.type === 'delete') {
+      return { message: `Usunięto ${updated} albumów.` }
+    }
+    return { message: `Zaktualizowano ${updated} albumów.` }
+  } catch (error) {
+    return { error: toMessage(error) }
+  }
 }

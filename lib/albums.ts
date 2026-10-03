@@ -1,4 +1,5 @@
 import { asUser, asUserOne, q } from '@/lib/db'
+import { recordAlbumEvents, type AlbumEventChange } from '@/lib/album-events'
 
 export const ALBUM_STATUSES = [
   'want_to_listen',
@@ -66,6 +67,7 @@ export type AlbumInput = {
   duration_ms?: number | null
   status?: AlbumStatus
   rating?: number | null
+  rank_position?: number | null
   is_favorite?: boolean
   review?: string | null
   notes?: string | null
@@ -73,6 +75,7 @@ export type AlbumInput = {
 
 export type AlbumFilters = {
   search?: string
+  artist?: string
   statuses?: AlbumStatus[]
   category?: string
   genre?: string
@@ -82,7 +85,23 @@ export type AlbumFilters = {
   ratingMax?: number
   favoritesOnly?: boolean
   unratedOnly?: boolean
-  sort?: 'recent' | 'title' | 'artist' | 'rating' | 'plays' | 'rank'
+  /** Albums with a written review. */
+  hasReview?: boolean
+  /** Albums without any review. */
+  noReview?: boolean
+  /** Played exactly once — "single listen" smart filter. */
+  playedOnce?: boolean
+  /** Not played at all yet. */
+  unplayedOnly?: boolean
+  sort?:
+    | 'recent'
+    | 'title'
+    | 'artist'
+    | 'rating'
+    | 'plays'
+    | 'rank'
+    | 'last_played'
+    | 'rated'
   limit?: number
   offset?: number
 }
@@ -147,6 +166,9 @@ const SORT_SQL: Record<NonNullable<AlbumFilters['sort']>, string> = {
   rating: 'rating desc nulls last, lower(title) asc',
   plays: 'played_count desc, lower(title) asc',
   rank: 'rank_position asc nulls last, lower(title) asc',
+  last_played: 'last_played_at desc nulls last, lower(title) asc',
+  // Most recently rated first; unrated albums sink to the bottom.
+  rated: 'updated_at desc, rating desc nulls last',
 }
 
 function buildWhere(filters: AlbumFilters, params: unknown[]) {
@@ -193,8 +215,17 @@ function buildWhere(filters: AlbumFilters, params: unknown[]) {
     clauses.push(`rating <= $${params.length}`)
   }
 
+  if (filters.artist?.trim()) {
+    params.push(filters.artist.trim())
+    clauses.push(`artist ilike $${params.length}`)
+  }
+
   if (filters.favoritesOnly) clauses.push('is_favorite = true')
   if (filters.unratedOnly) clauses.push('rating is null')
+  if (filters.hasReview) clauses.push(`review is not null and review <> ''`)
+  if (filters.noReview) clauses.push(`(review is null or review = '')`)
+  if (filters.playedOnce) clauses.push('played_count = 1')
+  if (filters.unplayedOnly) clauses.push('played_count = 0')
 
   return clauses.length ? `where ${clauses.join(' and ')}` : ''
 }
@@ -388,10 +419,10 @@ export async function createAlbum(username: string, input: AlbumInput) {
     q(
       `insert into public.albums (
          username, mbid, artist_mbid, title, artist, year, category, genre, cover_url,
-         release_type, track_count, duration_ms, status, rating, is_favorite,
+         release_type, track_count, duration_ms, status, rating, rank_position, is_favorite,
          review, notes
        )
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
        returning ${ALBUM_COLUMNS}`,
       [
         username,
@@ -408,13 +439,22 @@ export async function createAlbum(username: string, input: AlbumInput) {
         input.duration_ms ?? null,
         input.status ?? 'want_to_listen',
         input.rating ?? null,
+        input.rank_position ?? null,
         input.is_favorite ?? false,
         input.review ?? null,
         input.notes ?? null,
       ],
     ),
   ])
-  return row ? mapAlbumRow(row) : null
+
+  const album = row ? mapAlbumRow(row) : null
+  if (album) {
+    // The journey timeline starts when the album enters the library.
+    await recordAlbumEvents(username, [
+      { albumId: album.id, kind: 'created', newValue: album.title },
+    ]).catch(() => {})
+  }
+  return album
 }
 
 export async function updateAlbum(
@@ -453,6 +493,10 @@ export async function updateAlbum(
 
   if (assignments.length === 0) return getAlbum(username, id)
 
+  // Snapshot the row first so every user-owned field change can be logged to
+  // the journey with its previous value. Last.fm never goes through here.
+  const previous = await getAlbum(username, id)
+
   params.push(id)
   const [rows] = await asUser(username, [
     q(
@@ -462,7 +506,54 @@ export async function updateAlbum(
     ),
   ])
   const row = (rows as Record<string, unknown>[])[0]
-  return row ? mapAlbumRow(row) : null
+  const updated = row ? mapAlbumRow(row) : null
+
+  if (updated && previous) {
+    const changes: AlbumEventChange[] = []
+    if (patch.rating !== undefined && patch.rating !== previous.rating) {
+      changes.push({
+        albumId: id,
+        kind: 'rating',
+        oldValue: previous.rating,
+        newValue: updated.rating,
+      })
+    }
+    if (patch.status !== undefined && patch.status !== previous.status) {
+      changes.push({
+        albumId: id,
+        kind: 'status',
+        oldValue: previous.status,
+        newValue: updated.status,
+      })
+    }
+    if (patch.is_favorite !== undefined && patch.is_favorite !== previous.is_favorite) {
+      changes.push({
+        albumId: id,
+        kind: 'favorite',
+        oldValue: previous.is_favorite,
+        newValue: updated.is_favorite,
+      })
+    }
+    if (patch.review !== undefined && patch.review !== previous.review) {
+      changes.push({
+        albumId: id,
+        kind: 'review',
+        oldValue: previous.review ? 'written' : null,
+        newValue: updated.review ? 'written' : null,
+      })
+    }
+    if (patch.notes !== undefined && patch.notes !== previous.notes) {
+      changes.push({
+        albumId: id,
+        kind: 'notes',
+        oldValue: previous.notes ? 'written' : null,
+        newValue: updated.notes ? 'written' : null,
+      })
+    }
+    await recordAlbumEvents(username, changes).catch(() => {})
+  }
+
+  return updated
 }
 
 export async function deleteAlbum(username: string, id: string) {
@@ -473,6 +564,8 @@ export async function deleteAlbum(username: string, id: string) {
 }
 
 export async function toggleFavorite(username: string, id: string, favorite: boolean) {
+  const previous = await getAlbum(username, id)
+
   const [rows] = await asUser(username, [
     q(
       `update public.albums set is_favorite = $1, updated_at = now()
@@ -481,10 +574,19 @@ export async function toggleFavorite(username: string, id: string, favorite: boo
     ),
   ])
   const row = (rows as Record<string, unknown>[])[0]
+
+  if (row && previous && previous.is_favorite !== favorite) {
+    await recordAlbumEvents(username, [
+      { albumId: id, kind: 'favorite', oldValue: previous.is_favorite, newValue: favorite },
+    ]).catch(() => {})
+  }
+
   return row ? mapAlbumRow(row) : null
 }
 
 export async function setAlbumStatus(username: string, id: string, status: AlbumStatus) {
+  const previous = await getAlbum(username, id)
+
   const [rows] = await asUser(username, [
     q(
       `update public.albums set status = $1, updated_at = now()
@@ -493,7 +595,68 @@ export async function setAlbumStatus(username: string, id: string, status: Album
     ),
   ])
   const row = (rows as Record<string, unknown>[])[0]
+
+  if (row && previous && previous.status !== status) {
+    await recordAlbumEvents(username, [
+      { albumId: id, kind: 'status', oldValue: previous.status, newValue: status },
+    ]).catch(() => {})
+  }
+
   return row ? mapAlbumRow(row) : null
+}
+
+/* ------------------------------------------------------------------ */
+/* Bulk operations                                                     */
+/* ------------------------------------------------------------------ */
+
+export type BulkOperation =
+  | { type: 'status'; status: AlbumStatus }
+  | { type: 'favorite'; favorite: boolean }
+  | { type: 'delete' }
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Applies one operation to a set of albums in a single transaction. Ids are
+ * validated up front (they arrive from a form) and RLS still scopes every
+ * statement to the signed-in username, so a forged id matches nothing.
+ */
+export async function bulkUpdateAlbums(
+  username: string,
+  ids: string[],
+  operation: BulkOperation,
+): Promise<number> {
+  const valid = [...new Set(ids.filter((id) => UUID_PATTERN.test(id)))]
+  if (valid.length === 0) return 0
+
+  if (operation.type === 'delete') {
+    const [rows] = await asUser(username, [
+      q(`delete from public.albums where id = any($1::uuid[]) returning id`, [valid]),
+    ])
+    return (rows as unknown[]).length
+  }
+
+  if (operation.type === 'status') {
+    const [rows] = await asUser(username, [
+      q(
+        `update public.albums set status = $2, updated_at = now()
+         where id = any($1::uuid[]) and status is distinct from $2
+         returning id`,
+        [valid, operation.status],
+      ),
+    ])
+    return (rows as unknown[]).length
+  }
+
+  const [rows] = await asUser(username, [
+    q(
+      `update public.albums set is_favorite = $2, updated_at = now()
+       where id = any($1::uuid[]) and is_favorite is distinct from $2
+       returning id`,
+      [valid, operation.favorite],
+    ),
+  ])
+  return (rows as unknown[]).length
 }
 
 /* ------------------------------------------------------------------ */

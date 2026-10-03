@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import { getLibraryStats, listAlbums } from '@/lib/albums'
+import { getRecentlyRated } from '@/lib/album-events'
 import { markCredentialsOwner, resolveCredentials, saveCredentials } from '@/lib/app-settings'
 import { saveLastfmLink, getAccountSession } from '@/lib/accounts'
 import { signOutAction } from '@/app/login/actions'
@@ -195,6 +196,8 @@ export type LibraryDashboard = {
   stats: Awaited<ReturnType<typeof getLibraryStats>> | null
   recentlyAdded: Awaited<ReturnType<typeof listAlbums>>
   recentlyPlayed: Awaited<ReturnType<typeof listAlbums>>
+  recentlyRated: Awaited<ReturnType<typeof getRecentlyRated>>
+  awaiting: Awaited<ReturnType<typeof listAlbums>>
   recentScrobbles: Awaited<ReturnType<typeof getRecentScrobbles>>
   draws: Awaited<ReturnType<typeof getRecentDraws>>
   sync: Awaited<ReturnType<typeof getSyncState>>
@@ -208,19 +211,28 @@ export type LibraryDashboard = {
  */
 export async function loadLibraryDashboard(session: LastfmSession): Promise<LibraryDashboard> {
   try {
-    const [stats, recentlyAdded, recentlyPlayed, recentScrobbles, draws, sync] = await Promise.all([
-      getLibraryStats(session.name),
-      listAlbums(session.name, { sort: 'recent', limit: 6 }),
-      listAlbums(session.name, { sort: 'plays', limit: 6 }),
-      getRecentScrobbles(session.name, 8),
-      getRecentDraws(session.name, 5),
-      getSyncState(session.name),
-    ])
+    const [stats, recentlyAdded, recentlyPlayed, recentlyRated, awaiting, recentScrobbles, draws, sync] =
+      await Promise.all([
+        getLibraryStats(session.name),
+        listAlbums(session.name, { sort: 'recent', limit: 6 }),
+        listAlbums(session.name, { sort: 'plays', limit: 6 }),
+        getRecentlyRated(session.name, 6),
+        listAlbums(session.name, {
+          statuses: ['want_to_listen'],
+          sort: 'last_played',
+          limit: 6,
+        }),
+        getRecentScrobbles(session.name, 8),
+        getRecentDraws(session.name, 5),
+        getSyncState(session.name),
+      ])
 
     return {
       stats,
       recentlyAdded,
       recentlyPlayed,
+      recentlyRated,
+      awaiting,
       recentScrobbles,
       draws,
       sync,
@@ -231,6 +243,8 @@ export async function loadLibraryDashboard(session: LastfmSession): Promise<Libr
       stats: null,
       recentlyAdded: [],
       recentlyPlayed: [],
+      recentlyRated: [],
+      awaiting: [],
       recentScrobbles: [],
       draws: [],
       sync: { lastSyncedAt: null, lastScrobbleUts: null, totalPlaycount: null, lastError: null },

@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { getAlbum, setAlbumStatus, type Album } from '@/lib/albums'
 import { requireSession } from '@/lib/auth'
 import { getPreferences, savePreferences, ROULETTE_SCOPES, type RouletteFilters } from '@/lib/preferences'
-import { clearDrawHistory, drawAlbum, getRecentDraws } from '@/lib/roulette'
+import { clearDrawHistory, countRoulettePool, drawAlbum, getRecentDraws } from '@/lib/roulette'
 
 export type RouletteState = {
   error?: string
@@ -38,6 +38,7 @@ function parseFilters(formData: FormData): RouletteFilters {
     scope,
     category: text('category'),
     artist: text('artist'),
+    genre: text('genre'),
     yearFrom: number('yearFrom'),
     yearTo: number('yearTo'),
   }
@@ -68,6 +69,7 @@ export async function drawAction(
       return {
         error: 'Brak albumów spełniających te kryteria. Zmień filtry lub dodaj albumy do biblioteki.',
         poolSize: 0,
+        drawId: Date.now(),
       }
     }
 
@@ -130,7 +132,8 @@ export async function saveFiltersAction(
   return { message: 'Zapisano preferencje ruletki.' }
 }
 
-export async function getHistory() {
+/** Pool size for the *saved* filters — shown before the first draw. */
+export async function poolPreviewAction(filters: RouletteFilters): Promise<number> {
   const session = await requireSession()
-  return getRecentDraws(session.name, 12)
+  return countRoulettePool(session.name, filters)
 }

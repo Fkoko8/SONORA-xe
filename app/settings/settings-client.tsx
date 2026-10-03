@@ -133,6 +133,17 @@ export function RoulettePreferencesForm({ preferences }: { preferences: Preferen
           />
         </label>
         <label className="space-y-1.5">
+          <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+            Gatunek (dodatkowy filtr)
+          </span>
+          <input
+            name="genre"
+            defaultValue={filters.genre ?? ''}
+            placeholder="np. Grunge"
+            className="h-10 w-full rounded-lg border border-border bg-background/60 px-3 text-sm outline-none"
+          />
+        </label>
+        <label className="space-y-1.5">
           <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">Od roku</span>
           <input
             name="yearFrom"
@@ -298,28 +309,36 @@ export function DataTransferPanel({ username }: { username: string }) {
 
   return (
     <div className="space-y-5">
-      <div>
+      <div className="flex flex-wrap gap-3">
         <a
           href="/api/export"
           className="inline-flex h-10 items-center gap-2 rounded-lg border border-border px-4 text-sm transition hover:bg-muted"
         >
           <Download className="size-4" />
-          Eksportuj bibliotekę (JSON)
+          Eksport JSON (pełny backup)
         </a>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Plik zawiera albumy, oceny, recenzje i notatki dla konta @{username}.
-        </p>
+        <a
+          href="/api/export?format=csv"
+          className="inline-flex h-10 items-center gap-2 rounded-lg border border-border px-4 text-sm transition hover:bg-muted"
+        >
+          <Download className="size-4" />
+          Eksport CSV
+        </a>
       </div>
+      <p className="text-xs text-muted-foreground">
+        Backup dla konta @{username} obejmuje albumy, oceny, statusy, recenzje, notatki,
+        ulubione, kolejność rankingu, daty i kolekcje. CSV to prosta tabela albumów.
+      </p>
 
       <form action={formAction} className="space-y-3 border-t border-border/60 pt-5">
         <label className="block space-y-1.5">
           <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
-            Import z pliku JSON
+            Import z pliku (JSON lub CSV)
           </span>
           <input
             type="file"
             name="file"
-            accept="application/json,.json"
+            accept="application/json,.json,.csv,text/csv"
             required
             className="block w-full rounded-lg border border-border bg-background/60 px-3 py-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-xs"
           />
@@ -327,7 +346,8 @@ export function DataTransferPanel({ username }: { username: string }) {
 
         <p className="text-xs text-muted-foreground">
           Import scala dane: istniejące albumy (ten sam wykonawca i tytuł) pozostają
-          nietknięte, więc nie nadpisze Twoich ocen ani recenzji.
+          nietknięte, więc nie nadpisze Twoich ocen ani recenzji. Kolekcje z backupu JSON
+          są odtwarzane automatycznie.
         </p>
 
         <div className="flex items-center gap-3">

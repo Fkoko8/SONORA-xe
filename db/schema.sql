@@ -122,6 +122,75 @@ create table if not exists public.preferences (
 );
 
 /* ------------------------------------------------------------------ */
+/* Album events — listening journey & change history                   */
+/*                                                                     */
+/* Every user decision (rating, status, favourite, review, notes) is   */
+/* appended here with its previous value, so the journey page can show */
+/* a real timeline instead of reconstructing one from `updated_at`.     */
+/* ------------------------------------------------------------------ */
+
+create table if not exists public.album_events (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  album_id uuid not null references public.albums (id) on delete cascade,
+  kind text not null
+    check (kind in ('created', 'rating', 'status', 'favorite', 'review', 'notes')),
+  old_value text,
+  new_value text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists album_events_username_idx
+  on public.album_events (username, created_at desc);
+create index if not exists album_events_album_idx
+  on public.album_events (album_id, created_at desc);
+
+/* ------------------------------------------------------------------ */
+/* Collections (custom lists)                                          */
+/* ------------------------------------------------------------------ */
+
+create table if not exists public.collections (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  name text not null,
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists collections_username_name_key
+  on public.collections (username, lower(name));
+
+create table if not exists public.collection_items (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  collection_id uuid not null references public.collections (id) on delete cascade,
+  album_id uuid not null references public.albums (id) on delete cascade,
+  position integer not null default 0,
+  created_at timestamptz not null default now(),
+  unique (collection_id, album_id)
+);
+
+create index if not exists collection_items_collection_idx
+  on public.collection_items (collection_id, position asc);
+
+/* ------------------------------------------------------------------ */
+/* Sync history                                                        */
+/*                                                                     */
+/* One row per sync run (success or failure), so "last sync" is never  */
+/* the only thing the user can see about when sync ran.                */
+/* ------------------------------------------------------------------ */
+
+create table if not exists public.sync_history (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  inserted integer not null default 0,
+  error text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists sync_history_username_idx
+  on public.sync_history (username, created_at desc);
+
+/* ------------------------------------------------------------------ */
 /* Local accounts                                                      */
 /* ------------------------------------------------------------------ */
 /* SONORA has its own login. A local account is the identity the library */
@@ -245,7 +314,8 @@ declare
   target text;
 begin
   foreach target in array array[
-    'albums', 'album_tracks', 'scrobbles', 'sync_state', 'roulette_draws', 'preferences'
+    'albums', 'album_tracks', 'scrobbles', 'sync_state', 'roulette_draws', 'preferences',
+    'album_events', 'collections', 'collection_items', 'sync_history'
   ]
   loop
     execute format('alter table public.%I enable row level security', target);

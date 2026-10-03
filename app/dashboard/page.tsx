@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import {
   Activity,
+  ArrowUpRight,
   BarChart3,
   Compass,
   Disc3,
@@ -88,6 +89,45 @@ function AlbumRow({ album }: { album: Album }) {
   )
 }
 
+/** Row for "recently rated" entries, which carry the rating timestamp too. */
+function RatedRow({
+  album,
+}: {
+  album: {
+    id: string
+    title: string
+    artist: string
+    coverUrl: string | null
+    rating: number | null
+    ratedAt: string
+  }
+}) {
+  return (
+    <li className="flex items-center gap-3">
+      <Link href={`/library/${album.id}`} className="shrink-0">
+        <AlbumCover src={album.coverUrl} alt={album.title} className="size-11 rounded-lg" />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <Link href={`/library/${album.id}`} className="block truncate text-sm font-medium hover:underline">
+          {album.title}
+        </Link>
+        <p className="truncate text-xs text-muted-foreground">{album.artist}</p>
+      </div>
+      <div className="shrink-0 text-right">
+        {album.rating !== null ? (
+          <span className="flex items-center justify-end gap-1 text-xs text-primary">
+            <Star className="size-3" />
+            {album.rating.toFixed(1)}
+          </span>
+        ) : null}
+        <span className="block text-[11px] text-muted-foreground">
+          {new Date(album.ratedAt).toLocaleDateString('pl-PL')}
+        </span>
+      </div>
+    </li>
+  )
+}
+
 export default async function DashboardPage() {
   const session = await requireSession()
 
@@ -96,7 +136,7 @@ export default async function DashboardPage() {
     loadLibraryDashboard(session),
   ])
 
-  const { stats, recentlyAdded, recentlyPlayed, recentScrobbles, draws, sync, databaseError } =
+  const { stats, recentlyAdded, recentlyPlayed, recentlyRated, awaiting, recentScrobbles, draws, sync, databaseError } =
     library
   const { user, recent, artists, recentTotal, nowPlaying, loved, albums, tracks } = lastfm
 
@@ -337,7 +377,62 @@ export default async function DashboardPage() {
           </section>
 
           <section className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
-            <h2 className="font-display text-lg font-semibold tracking-tight">Ostatnia aktywność</h2>
+            <h2 className="font-display text-lg font-semibold tracking-tight">Ostatnio ocenione</h2>
+            {recentlyRated.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">
+                Jeszcze nic nie oceniłeś.{' '}
+                <Link href="/library?unrated=1" className="text-primary hover:underline">
+                  Zacznij od bezocenowych
+                </Link>
+                .
+              </p>
+            ) : (
+              <ul className="mt-4 space-y-3">
+                {recentlyRated.map((album) => (
+                  <RatedRow key={album.id} album={album} />
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
+            <h2 className="font-display text-lg font-semibold tracking-tight">
+              Oczekujące na przesłuchanie
+            </h2>
+            {awaiting.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">
+                Nic nie czeka w kolejce —{' '}
+                <Link href="/library" className="text-primary hover:underline">
+                  dodaj albumy
+                </Link>{' '}
+                albo{' '}
+                <Link href="/roulette" className="text-primary hover:underline">
+                  wylosuj coś
+                </Link>
+                .
+              </p>
+            ) : (
+              <>
+                <ul className="mt-4 space-y-3">
+                  {awaiting.map((album) => (
+                    <AlbumRow key={album.id} album={album} />
+                  ))}
+                </ul>
+                <Link
+                  href="/library?status=want_to_listen"
+                  className="mt-4 inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                >
+                  Cała kolejka
+                  <ArrowUpRight className="size-3.5" />
+                </Link>
+              </>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
+            <h2 className="font-display text-lg font-semibold tracking-tight">
+              Ostatnia aktywność
+            </h2>
             {recentScrobbles.length === 0 && draws.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">
                 Brak zapisanej aktywności. Uruchom synchronizację Last.fm.

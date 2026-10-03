@@ -36,6 +36,10 @@ function buildRouletteWhere(filters: RouletteFilters, excludeIds: string[], para
     params.push(filters.artist)
     clauses.push(`lower(artist) = lower($${params.length})`)
   }
+  if (filters.genre) {
+    params.push(filters.genre)
+    clauses.push(`lower(genre) = lower($${params.length})`)
+  }
   if (filters.yearFrom !== undefined) {
     params.push(filters.yearFrom)
     clauses.push(`year >= $${params.length}`)

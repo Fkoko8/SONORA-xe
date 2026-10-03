@@ -34,6 +34,8 @@ export type RouletteFilters = {
   scope?: RouletteScope
   category?: string
   artist?: string
+  /** Descriptive genre filter that narrows any scope — never its own pool. */
+  genre?: string
   yearFrom?: number
   yearTo?: number
 }

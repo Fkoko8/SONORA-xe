@@ -5,7 +5,9 @@ import {
   ActivityChart,
   GenreChart,
   RatingDistributionChart,
+  RatingTrendChart,
   RatingVsPlaysChart,
+  TrendBarChart,
 } from '@/app/statistics/charts'
 import { AppNav } from '@/components/app-nav'
 import { AlbumCover } from '@/components/albums/album-cover'
@@ -74,7 +76,7 @@ export default async function StatisticsPage() {
     )
   }
 
-  const { stats, listeningTime, topArtistsLibrary, topArtistsScrobbled, topAlbums, topTracks, genres, activity, ratingDistribution, highestRated, ratingVsPlays } = data
+  const { stats, listeningTime, topArtistsLibrary, topArtistsScrobbled, topAlbums, topTracks, genres, activity, dailyActivity, yearlyActivity, ratingTrend, listenedTrend, mostReturned, longestPostponed, ratingDistribution, highestRated, ratingVsPlays } = data
 
   const estimated = listeningTime.basedOn === 'album-durations'
 
@@ -155,6 +157,45 @@ export default async function StatisticsPage() {
             icon={Activity}
           >
             <ActivityChart data={activity} />
+          </Panel>
+
+          <Panel title="Aktywność dzienna" subtitle="Ostatnie 30 dni, dzień po dniu" icon={Activity}>
+            <TrendBarChart
+              data={dailyActivity.map((entry) => ({ label: entry.day, value: entry.scrobbles }))}
+              dataKey="value"
+              name="Scrobble'e"
+              emptyMessage="Brak scrobble'i w ostatnich 30 dniach."
+            />
+          </Panel>
+
+          <Panel title="Aktywność roczna" subtitle="Scrobble'e według roku" icon={BarChart3}>
+            <TrendBarChart
+              data={yearlyActivity.map((entry) => ({ label: entry.year, value: entry.scrobbles }))}
+              dataKey="value"
+              name="Scrobble'e"
+              emptyMessage="Brak scrobble'i — zsynchronizuj Last.fm."
+            />
+          </Panel>
+
+          <Panel
+            title="Średnia ocena w czasie"
+            subtitle="Średnia z ocen wystawionych w danym miesiącu"
+            icon={Star}
+          >
+            <RatingTrendChart data={ratingTrend} />
+          </Panel>
+
+          <Panel
+            title="Przesłuchane albumy w czasie"
+            subtitle="Skumulowana liczba albumów oznaczonych jako przesłuchane"
+            icon={Music4}
+          >
+            <TrendBarChart
+              data={listenedTrend.map((entry) => ({ label: entry.month, value: entry.total }))}
+              dataKey="value"
+              name="Albumy"
+              emptyMessage="Historia statusów pojawi się tu po oznaczeniu pierwszego albumu."
+            />
           </Panel>
 
           <Panel
@@ -311,6 +352,94 @@ export default async function StatisticsPage() {
                   </li>
                 ))}
               </ul>
+            )}
+          </Panel>
+
+          <Panel
+            title="Najczęściej powracane"
+            subtitle="Albumy słuchane w największej liczbie różnych dni"
+            icon={TrendingUp}
+          >
+            {mostReturned.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Brak przypisanych odsłuchów — zsynchronizuj Last.fm.
+              </p>
+            ) : (
+              <ol className="space-y-3">
+                {mostReturned.map((album, index) => (
+                  <li key={album.id} className="flex items-center gap-3">
+                    <span className="w-5 shrink-0 text-right text-xs text-muted-foreground">
+                      {index + 1}
+                    </span>
+                    <Link href={`/library/${album.id}`} className="shrink-0">
+                      <AlbumCover
+                        src={album.coverUrl}
+                        alt={album.title}
+                        className="size-10 rounded-lg"
+                        iconClassName="size-4"
+                      />
+                    </Link>
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        href={`/library/${album.id}`}
+                        className="block truncate text-sm font-medium hover:underline"
+                      >
+                        {album.title}
+                      </Link>
+                      <p className="truncate text-xs text-muted-foreground">{album.artist}</p>
+                    </div>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {formatNumber(album.scrobbles)}×
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Panel>
+
+          <Panel
+            title="Najdłużej odkładane"
+            subtitle="Nigdy nie słuchane, najdłużej w bibliotece"
+            icon={Clock}
+          >
+            {longestPostponed.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Świetnie — wszystkie albumy z kolejki zostały przesłuchane.
+              </p>
+            ) : (
+              <ol className="space-y-3">
+                {longestPostponed.map((album, index) => (
+                  <li key={album.id} className="flex items-center gap-3">
+                    <span className="w-5 shrink-0 text-right text-xs text-muted-foreground">
+                      {index + 1}
+                    </span>
+                    <Link href={`/library/${album.id}`} className="shrink-0">
+                      <AlbumCover
+                        src={album.coverUrl}
+                        alt={album.title}
+                        className="size-10 rounded-lg"
+                        iconClassName="size-4"
+                      />
+                    </Link>
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        href={`/library/${album.id}`}
+                        className="block truncate text-sm font-medium hover:underline"
+                      >
+                        {album.title}
+                      </Link>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {album.artist}
+                        {album.year ? ` · ${album.year}` : ''}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      od{' '}
+                      {new Date(album.addedAt).toLocaleDateString('pl-PL')}
+                    </span>
+                  </li>
+                ))}
+              </ol>
             )}
           </Panel>
         </div>

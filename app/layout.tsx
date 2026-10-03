@@ -17,10 +17,10 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'Scrobble — panel odsłuchów Last.fm',
+  title: 'SONORA — menedżer biblioteki muzycznej',
   description:
-    'Podepnij konto Last.fm, przeglądaj swoją historię odsłuchów i zapisuj nowe utwory prosto z przeglądarki.',
-  applicationName: 'Scrobble',
+    'Osobista biblioteka albumów z Last.fm: oceny, recenzje, kolekcje, ruletka odsłuchów i statystyki słuchania.',
+  applicationName: 'SONORA',
 }
 
 export const viewport: Viewport = {

@@ -3,6 +3,7 @@ import { Album as AlbumIcon, ArrowUpRight, Music4 } from 'lucide-react'
 
 import { AddAlbumPanel } from '@/app/library/add-album'
 import { AlbumQuickActions } from '@/app/library/album-actions'
+import { BulkCheckbox, BulkProvider } from '@/app/library/bulk'
 import { LibraryFilters, type LibraryQuery } from '@/app/library/library-filters'
 import { AppNav } from '@/components/app-nav'
 import { AlbumCover } from '@/components/albums/album-cover'
@@ -19,13 +20,28 @@ export const dynamic = 'force-dynamic'
 
 function toFilters(query: LibraryQuery): AlbumFilters {
   const ratingMin = query.ratingMin ? Number(query.ratingMin) : undefined
+  const ratingMax = query.ratingMax ? Number(query.ratingMax) : undefined
+  const yearFrom = query.yearFrom ? Number(query.yearFrom) : undefined
+  const yearTo = query.yearTo ? Number(query.yearTo) : undefined
   return {
     search: query.q,
-    statuses: query.status ? [query.status as AlbumStatus] : undefined,
+    artist: query.artist,
+    statuses: query.status
+      ? [query.status as AlbumStatus]
+      : query.unlistened === '1'
+        ? ['want_to_listen', 'listening']
+        : undefined,
     genre: query.genre || undefined,
     ratingMin: Number.isFinite(ratingMin) ? ratingMin : undefined,
+    ratingMax: Number.isFinite(ratingMax) ? ratingMax : undefined,
+    yearFrom: Number.isFinite(yearFrom) ? yearFrom : undefined,
+    yearTo: Number.isFinite(yearTo) ? yearTo : undefined,
     favoritesOnly: query.fav === '1',
     unratedOnly: query.unrated === '1',
+    hasReview: query.review === 'with',
+    noReview: query.review === 'without',
+    playedOnce: query.played === 'once',
+    unplayedOnly: query.played === 'never',
     sort: (query.sort as AlbumFilters['sort']) ?? 'recent',
     limit: 200,
   }
@@ -53,7 +69,19 @@ export default async function LibraryPage({
   }
 
   const hasFilters = Boolean(
-    query.q || query.status || query.genre || query.fav || query.unrated || query.ratingMin,
+    query.q ||
+      query.artist ||
+      query.status ||
+      query.genre ||
+      query.fav ||
+      query.unrated ||
+      query.unlistened ||
+      query.ratingMin ||
+      query.ratingMax ||
+      query.yearFrom ||
+      query.yearTo ||
+      query.review ||
+      query.played,
   )
 
   return (
@@ -113,64 +141,67 @@ export default async function LibraryPage({
         ) : null}
 
         {!error && albums.length > 0 ? (
-          <ul className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {albums.map((album) => (
-              <li
-                key={album.id}
-                className="flex gap-4 rounded-2xl border border-border/70 bg-card/50 p-4 backdrop-blur transition hover:border-primary/30"
-              >
-                <Link href={`/library/${album.id}`} className="shrink-0">
-                  <AlbumCover
-                    src={album.cover_url}
-                    alt={album.title}
-                    className="size-24 rounded-xl"
-                  />
-                </Link>
+          <BulkProvider>
+            <ul className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {albums.map((album) => (
+                <li
+                  key={album.id}
+                  className="flex gap-4 rounded-2xl border border-border/70 bg-card/50 p-4 backdrop-blur transition hover:border-primary/30"
+                >
+                  <Link href={`/library/${album.id}`} className="shrink-0">
+                    <AlbumCover
+                      src={album.cover_url}
+                      alt={album.title}
+                      className="size-24 rounded-xl"
+                    />
+                  </Link>
 
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div>
+                      <Link
+                        href={`/library/${album.id}`}
+                        className="line-clamp-1 font-medium hover:underline"
+                      >
+                        {album.title}
+                      </Link>
+                      <p className="line-clamp-1 text-sm text-muted-foreground">
+                        {album.artist}
+                        {album.year ? ` · ${album.year}` : ''}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <span className="rounded-md bg-muted px-1.5 py-0.5">
+                        {STATUS_LABELS[album.status]}
+                      </span>
+                      {album.genre ? (
+                        <span className="rounded-md bg-muted px-1.5 py-0.5">{album.genre}</span>
+                      ) : null}
+                      {album.played_count > 0 ? (
+                        <span>{album.played_count} odsłuchów</span>
+                      ) : null}
+                      <BulkCheckbox id={album.id} title={album.title} />
+                    </div>
+
+                    <AlbumQuickActions
+                      id={album.id}
+                      rating={album.rating}
+                      status={album.status}
+                      favorite={album.is_favorite}
+                    />
+
                     <Link
                       href={`/library/${album.id}`}
-                      className="line-clamp-1 font-medium hover:underline"
+                      className="inline-flex items-center gap-1 text-xs text-primary transition hover:underline"
                     >
-                      {album.title}
+                      Szczegóły
+                      <ArrowUpRight className="size-3" />
                     </Link>
-                    <p className="line-clamp-1 text-sm text-muted-foreground">
-                      {album.artist}
-                      {album.year ? ` · ${album.year}` : ''}
-                    </p>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span className="rounded-md bg-muted px-1.5 py-0.5">
-                      {STATUS_LABELS[album.status]}
-                    </span>
-                    {album.genre ? (
-                      <span className="rounded-md bg-muted px-1.5 py-0.5">{album.genre}</span>
-                    ) : null}
-                    {album.played_count > 0 ? (
-                      <span>{album.played_count} odsłuchów</span>
-                    ) : null}
-                  </div>
-
-                  <AlbumQuickActions
-                    id={album.id}
-                    rating={album.rating}
-                    status={album.status}
-                    favorite={album.is_favorite}
-                  />
-
-                  <Link
-                    href={`/library/${album.id}`}
-                    className="inline-flex items-center gap-1 text-xs text-primary transition hover:underline"
-                  >
-                    Szczegóły
-                    <ArrowUpRight className="size-3" />
-                  </Link>
-                </div>
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          </BulkProvider>
         ) : null}
       </main>
     </>

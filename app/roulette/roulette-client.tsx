@@ -18,11 +18,15 @@ export function RouletteClient({
   preferences,
   history,
   categories,
+  genres,
+  initialPoolSize,
 }: {
   username: string
   preferences: Preferences
   history: RouletteDraw[]
   categories: string[]
+  genres: string[]
+  initialPoolSize: number
 }) {
   const [drawState, drawForm, drawing] = useActionState(drawAction, initial)
   const [saveState, saveForm, saving] = useActionState(saveFiltersAction, initial)
@@ -40,6 +44,7 @@ export function RouletteClient({
 
   const album = drawState.album
   const filters = preferences.rouletteFilters
+  const poolSize = drawState.poolSize ?? initialPoolSize
 
   return (
     <>
@@ -57,6 +62,7 @@ export function RouletteClient({
             <input type="hidden" name="scope" value={scope} />
             <input type="hidden" name="category" value={filters.category ?? ''} />
             <input type="hidden" name="artist" value={filters.artist ?? ''} />
+            <input type="hidden" name="genre" value={filters.genre ?? ''} />
             <input type="hidden" name="yearFrom" value={filters.yearFrom ?? ''} />
             <input type="hidden" name="yearTo" value={filters.yearTo ?? ''} />
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -146,6 +152,28 @@ export function RouletteClient({
                 </label>
               ) : null}
 
+              <label className="block space-y-1.5">
+                <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+                  Gatunek (dodatkowy filtr)
+                </span>
+                <input
+                  name="genre"
+                  list="roulette-genres"
+                  defaultValue={filters.genre ?? ''}
+                  placeholder="np. Grunge — zawęża dowolny zakres"
+                  className="h-10 w-full rounded-lg border border-border bg-background/60 px-3 text-sm outline-none"
+                />
+                <datalist id="roulette-genres">
+                  {genres.map((genre) => (
+                    <option key={genre} value={genre} />
+                  ))}
+                </datalist>
+                <span className="block text-xs text-muted-foreground">
+                  Gatunek to opis albumu — zawęża pulę, ale nigdy nie tworzy osobnej
+                  kategorii losowania.
+                </span>
+              </label>
+
               {scope === 'year' ? (
                 <div className="grid grid-cols-2 gap-3">
                   <label className="space-y-1.5">
@@ -198,12 +226,18 @@ export function RouletteClient({
               </p>
             ) : null}
 
-            {drawState.poolSize !== undefined && drawState.poolSize > 0 ? (
+            {poolSize > 0 ? (
               <p className="mt-3 text-xs text-muted-foreground">
-                Pula losowania: {drawState.poolSize}{' '}
-                {drawState.poolSize === 1 ? 'album' : 'albumów'}
+                Pula losowania: {poolSize} {poolSize === 1 ? 'album' : 'albumów'}
+                {drawState.poolSize !== undefined
+                  ? ' (po wykluczeniu ostatnich losowań)'
+                  : ''}
               </p>
-            ) : null}
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Pula losowania jest pusta dla tych filtrów.
+              </p>
+            )}
           </section>
 
           <section className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">

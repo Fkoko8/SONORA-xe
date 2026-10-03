@@ -129,6 +129,11 @@ export async function syncScrobbles(
        returning last_synced_at, last_scrobble_uts, total_playcount, last_error`,
       [username, newestUts || null, totalPlaycount ?? null],
     ),
+    // Keep a per-run history so "last sync" is never the only visible fact.
+    q(
+      `insert into public.sync_history (username, inserted) values ($1, $2)`,
+      [username, inserted],
+    ),
   ])
 
   return {
@@ -152,7 +157,34 @@ export async function recordSyncError(username: string, message: string) {
        on conflict (username) do update set last_error = $2, updated_at = now()`,
       [username, message.slice(0, 500)],
     ),
+    q(
+      `insert into public.sync_history (username, inserted, error) values ($1, 0, $2)`,
+      [username, message.slice(0, 500)],
+    ),
   ])
+}
+
+export type SyncHistoryEntry = {
+  id: string
+  inserted: number
+  error: string | null
+  createdAt: string
+}
+
+export async function getSyncHistory(username: string, limit = 10): Promise<SyncHistoryEntry[]> {
+  const [rows] = await asUser(username, [
+    q(
+      `select id, inserted, error, created_at from public.sync_history
+       where username = $1 order by created_at desc limit $2`,
+      [username, limit],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    inserted: Number(row.inserted ?? 0),
+    error: (row.error as string) ?? null,
+    createdAt: String(row.created_at),
+  }))
 }
 
 /**
@@ -213,6 +245,54 @@ export async function getMonthlyActivity(username: string, months = 12) {
     month: String(row.month),
     scrobbles: Number(row.scrobbles ?? 0),
   })) satisfies ListeningActivityPoint[]
+}
+
+export type DailyActivityPoint = { day: string; scrobbles: number }
+
+/** Scrobble counts per day for the last `days` days (local timezone). */
+export async function getDailyActivity(username: string, days = 30) {
+  const [rows] = await asUser(username, [
+    q(
+      `with bounds as (
+         select (current_date - ($1 || ' days')::interval)::date as start
+       ), series as (
+         select generate_series(start, current_date, interval '1 day')::date as day
+         from bounds
+       ), counts as (
+         select (to_timestamp(uts) at time zone 'UTC')::date as day, count(*)::int as n
+         from public.scrobbles
+         where uts >= extract(epoch from (current_date - ($1 || ' days')::interval))::bigint
+         group by 1
+       )
+       select to_char(s.day, 'MM-DD') as day, coalesce(c.n, 0)::int as scrobbles
+       from series s left join counts c on c.day = s.day
+       order by s.day asc`,
+      [String(days)],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    day: String(row.day),
+    scrobbles: Number(row.scrobbles ?? 0),
+  })) satisfies DailyActivityPoint[]
+}
+
+export type YearlyActivityPoint = { year: string; scrobbles: number }
+
+/** All-time scrobble counts grouped by year. */
+export async function getYearlyActivity(username: string) {
+  const [rows] = await asUser(username, [
+    q(
+      `select to_char(to_timestamp(uts) at time zone 'UTC', 'YYYY') as year,
+              count(*)::int as scrobbles
+       from public.scrobbles
+       group by year order by year asc`,
+      [],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    year: String(row.year),
+    scrobbles: Number(row.scrobbles ?? 0),
+  })) satisfies YearlyActivityPoint[]
 }
 
 export async function getTopScrobbledArtists(username: string, limit = 10) {
@@ -280,6 +360,77 @@ export async function getAlbumListeningHistory(username: string, albumId: string
     id: String(row.id),
     uts: Number(row.uts),
     track: String(row.track),
+  }))
+}
+
+/** First and last known listen of one album, straight from the mirror. */
+export async function getAlbumPlayBounds(username: string, albumId: string) {
+  const [rows] = await asUser(username, [
+    q(
+      `select min(uts)::bigint as first_uts, max(uts)::bigint as last_uts,
+              count(*)::int as total
+       from public.scrobbles where album_id = $1`,
+      [albumId],
+    ),
+  ])
+  const row = rows?.[0] ?? {}
+  return {
+    firstUts: row.first_uts ? Number(row.first_uts) : null,
+    lastUts: row.last_uts ? Number(row.last_uts) : null,
+    total: Number(row.total ?? 0),
+  }
+}
+
+export type TopScrobbledAlbum = {
+  id: string
+  title: string
+  artist: string
+  coverUrl: string | null
+  scrobbles: number
+}
+
+/** Most-returned albums: ranked by how many distinct days they were played. */
+export async function getMostReturnedAlbums(username: string, limit = 8) {
+  const [rows] = await asUser(username, [
+    q(
+      `select a.id, a.title, a.artist, a.cover_url, count(*)::int as scrobbles,
+              count(distinct (to_timestamp(s.uts) at time zone 'UTC')::date)::int as days
+       from public.scrobbles s
+       join public.albums a on a.id = s.album_id
+       group by a.id, a.title, a.artist, a.cover_url
+       order by days desc, scrobbles desc
+       limit $1`,
+      [limit],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    title: String(row.title),
+    artist: String(row.artist),
+    coverUrl: (row.cover_url as string) ?? null,
+    scrobbles: Number(row.scrobbles ?? 0),
+  })) satisfies TopScrobbledAlbum[]
+}
+
+/** Albums the user has owned longest without ever playing them. */
+export async function getLongestPostponed(username: string, limit = 8) {
+  const [rows] = await asUser(username, [
+    q(
+      `select id, title, artist, cover_url, year, created_at
+       from public.albums
+       where played_count = 0 and status in ('want_to_listen', 'listening')
+       order by created_at asc
+       limit $1`,
+      [limit],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    title: String(row.title),
+    artist: String(row.artist),
+    coverUrl: (row.cover_url as string) ?? null,
+    year: row.year === null || row.year === undefined ? null : Number(row.year),
+    addedAt: String(row.created_at),
   }))
 }
 

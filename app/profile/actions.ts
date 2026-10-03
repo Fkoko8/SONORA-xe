@@ -1,11 +1,14 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
-import { changePassword } from '@/lib/accounts'
+import { authenticate, changePassword, endAccountSession, getLastfmLink } from '@/lib/accounts'
 import { clearCredentials, saveCredentials } from '@/lib/app-settings'
 import { requireAccount } from '@/lib/auth'
+import { asAccount, q } from '@/lib/db'
+import { clearSession } from '@/lib/session'
 
 export type AccountState = { error?: string; message?: string }
 
@@ -90,4 +93,74 @@ export async function clearCredentialsAction(
     message:
       'Zapisane klucze usunięte. Przy następnym logowaniu użyte zostaną zmienne środowiskowe, a jeśli ich nie ma — formularz.',
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Account deletion                                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Deletes the SONORA account together with its sessions, its Last.fm link and
+ * the whole library keyed by the linked Last.fm login. Guarded by the password
+ * *and* by typing the login back, because nothing here can be undone.
+ */
+export async function deleteAccountAction(
+  _prev: AccountState,
+  formData: FormData,
+): Promise<AccountState> {
+  const account = await requireAccount()
+
+  const password = String(formData.get('password') ?? '')
+  const confirmation = String(formData.get('confirmation') ?? '')
+
+  if (confirmation.trim().toLowerCase() !== account.login.toLowerCase()) {
+    return { error: `Wpisz dokładnie „${account.login}”, żeby potwierdzić.` }
+  }
+
+  try {
+    // Verifies the password against the stored scrypt digest.
+    await authenticate(account.login, password)
+  } catch {
+    return { error: 'Nieprawidłowe hasło.' }
+  }
+
+  try {
+    const link = await getLastfmLink(account.id).catch(() => null)
+    const username = link?.lastfmUsername ?? null
+
+    if (username) {
+      // Both identities in one transaction: RLS on the library tables sees
+      // `app.username`, the account tables see `app.account_id`.
+      await asAccount(account.id, username, [
+        q(`delete from public.album_events where username = $1`, [username]),
+        q(`delete from public.collection_items where username = $1`, [username]),
+        q(`delete from public.collections where username = $1`, [username]),
+        q(`delete from public.roulette_draws where username = $1`, [username]),
+        q(`delete from public.scrobbles where username = $1`, [username]),
+        q(`delete from public.album_tracks where username = $1`, [username]),
+        q(`delete from public.albums where username = $1`, [username]),
+        q(`delete from public.sync_history where username = $1`, [username]),
+        q(`delete from public.sync_state where username = $1`, [username]),
+        q(`delete from public.preferences where username = $1`, [username]),
+        q(`delete from public.local_sessions where account_id = $1`, [account.id]),
+        q(`delete from public.lastfm_links where account_id = $1`, [account.id]),
+        q(`delete from public.accounts where id = $1`, [account.id]),
+      ])
+    } else {
+      await asAccount(account.id, null, [
+        q(`delete from public.local_sessions where account_id = $1`, [account.id]),
+        q(`delete from public.lastfm_links where account_id = $1`, [account.id]),
+        q(`delete from public.accounts where id = $1`, [account.id]),
+      ])
+    }
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : 'Nie udało się usunąć konta.',
+    }
+  }
+
+  await clearSession().catch(() => {})
+  await endAccountSession().catch(() => {})
+
+  redirect('/')
 }

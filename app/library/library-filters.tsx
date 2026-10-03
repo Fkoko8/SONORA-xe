@@ -5,20 +5,29 @@ import { ALBUM_STATUSES, STATUS_LABELS } from '@/lib/albums'
 
 export type LibraryQuery = {
   q?: string
+  artist?: string
   status?: string
   genre?: string
   sort?: string
   fav?: string
   unrated?: string
+  unlistened?: string
   ratingMin?: string
+  ratingMax?: string
+  yearFrom?: string
+  yearTo?: string
+  review?: string
+  played?: string
 }
 
 const SORTS: Array<{ value: string; label: string }> = [
   { value: 'recent', label: 'Ostatnio dodane' },
+  { value: 'rated', label: 'Ostatnio ocenione' },
   { value: 'title', label: 'Tytuł' },
   { value: 'artist', label: 'Wykonawca' },
   { value: 'rating', label: 'Ocena' },
   { value: 'plays', label: 'Liczba odtworzeń' },
+  { value: 'last_played', label: 'Ostatnio słuchane' },
   { value: 'rank', label: 'Pozycja w rankingu' },
 ]
 
@@ -90,6 +99,18 @@ export function LibraryFilters({
           </select>
         </label>
 
+        <label className="min-w-[160px] space-y-1.5">
+          <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+            Wykonawca
+          </span>
+          <input
+            name="artist"
+            defaultValue={query.artist ?? ''}
+            placeholder="np. Nirvana"
+            className="h-10 w-full rounded-lg border border-border bg-background/60 px-3 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/40"
+          />
+        </label>
+
         <label className="space-y-1.5">
           <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
             Min. ocena
@@ -103,6 +124,78 @@ export function LibraryFilters({
             defaultValue={query.ratingMin ?? ''}
             className="h-10 w-24 rounded-lg border border-border bg-background/60 px-3 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/40"
           />
+        </label>
+
+        <label className="space-y-1.5">
+          <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+            Maks. ocena
+          </span>
+          <input
+            name="ratingMax"
+            type="number"
+            min={1}
+            max={10}
+            step={0.1}
+            defaultValue={query.ratingMax ?? ''}
+            className="h-10 w-24 rounded-lg border border-border bg-background/60 px-3 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/40"
+          />
+        </label>
+
+        <label className="space-y-1.5">
+          <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+            Lata
+          </span>
+          <span className="flex items-center gap-1.5">
+            <input
+              name="yearFrom"
+              type="number"
+              min={1800}
+              max={2200}
+              defaultValue={query.yearFrom ?? ''}
+              placeholder="od"
+              className="h-10 w-20 rounded-lg border border-border bg-background/60 px-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/40"
+            />
+            <span className="text-xs text-muted-foreground">–</span>
+            <input
+              name="yearTo"
+              type="number"
+              min={1800}
+              max={2200}
+              defaultValue={query.yearTo ?? ''}
+              placeholder="do"
+              className="h-10 w-20 rounded-lg border border-border bg-background/60 px-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/40"
+            />
+          </span>
+        </label>
+
+        <label className="space-y-1.5">
+          <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+            Recenzja
+          </span>
+          <select
+            name="review"
+            defaultValue={query.review ?? ''}
+            className="h-10 rounded-lg border border-border bg-background/60 px-3 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/40"
+          >
+            <option value="">Dowolna</option>
+            <option value="with">Z recenzją</option>
+            <option value="without">Bez recenzji</option>
+          </select>
+        </label>
+
+        <label className="space-y-1.5">
+          <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+            Odsłuchy
+          </span>
+          <select
+            name="played"
+            defaultValue={query.played ?? ''}
+            className="h-10 rounded-lg border border-border bg-background/60 px-3 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/40"
+          >
+            <option value="">Dowolne</option>
+            <option value="never">Nigdy nie słuchane</option>
+            <option value="once">Dokładnie raz</option>
+          </select>
         </label>
 
         <label className="space-y-1.5">
@@ -144,6 +237,17 @@ export function LibraryFilters({
             className="size-4 rounded border-border accent-[var(--primary)]"
           />
           Tylko bez oceny
+        </label>
+
+        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+          <input
+            type="checkbox"
+            name="unlistened"
+            value="1"
+            defaultChecked={query.unlistened === '1'}
+            className="size-4 rounded border-border accent-[var(--primary)]"
+          />
+          Nieprzesłuchane
         </label>
 
         <div className="ml-auto flex items-center gap-2">

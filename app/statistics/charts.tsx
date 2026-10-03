@@ -153,6 +153,68 @@ export function RatingVsPlaysChart({
   )
 }
 
+/**
+ * Generic bar trend used for daily / weekly / yearly activity: the caller
+ * passes already-labelled buckets, so one chart serves every period.
+ */
+export function TrendBarChart({
+  data,
+  dataKey,
+  name,
+  emptyMessage,
+}: {
+  data: Array<{ label: string; value: number }>
+  dataKey: string
+  name: string
+  emptyMessage: string
+}) {
+  if (data.length === 0 || data.every((entry) => entry.value === 0)) {
+    return <EmptyChart message={emptyMessage} />
+  }
+
+  return (
+    <ResponsiveContainer width="100%" height={240}>
+      <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
+        <XAxis
+          dataKey="label"
+          tick={{ fontSize: 10, fill: MUTED }}
+          stroke={GRID}
+          interval="preserveStartEnd"
+        />
+        <YAxis tick={{ fontSize: 11, fill: MUTED }} stroke={GRID} allowDecimals={false} />
+        <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: MUTED }} />
+        <Bar dataKey={dataKey} name={name} fill={ACCENT} radius={[4, 4, 0, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+/** Average rating given per month, straight from the rating events. */
+export function RatingTrendChart({
+  data,
+}: {
+  data: Array<{ month: string; average: number; count: number }>
+}) {
+  if (data.length === 0) {
+    return (
+      <EmptyChart message="Brak historii ocen — pojawi się tutaj po pierwszej wystawionej ocenie." />
+    )
+  }
+
+  return (
+    <ResponsiveContainer width="100%" height={240}>
+      <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
+        <XAxis dataKey="month" tick={{ fontSize: 10, fill: MUTED }} stroke={GRID} />
+        <YAxis domain={[0, 10]} tick={{ fontSize: 11, fill: MUTED }} stroke={GRID} />
+        <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: MUTED }} />
+        <Bar dataKey="average" name="Średnia ocena" fill={ACCENT} radius={[4, 4, 0, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
 function EmptyChart({ message }: { message: string }) {
   return (
     <div className="flex h-[200px] items-center justify-center rounded-xl border border-dashed border-border/70 px-4 text-center text-sm text-muted-foreground">
