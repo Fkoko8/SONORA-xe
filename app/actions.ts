@@ -24,6 +24,7 @@ import {
   getUserInfo,
   exchangeTokenForSession,
   lfArtistName,
+  pickLargestImage,
   scrobble,
   searchTrack,
   toScrobbleTime,
@@ -145,7 +146,9 @@ export async function completeAuthAction(token: string): Promise<void> {
     url: user?.url,
     playcount: Number(user?.playcount ?? 0),
     registered: Number(user?.registered?.unixtime ?? 0),
-    avatar: user?.image?.[3]?.['#text'],
+    // The largest image Last.fm actually returned, not a fixed array index:
+    // index 3 is null whenever the entry lacks that exact size.
+    avatar: pickLargestImage(user?.image) ?? undefined,
   })
 
   redirect('/dashboard')

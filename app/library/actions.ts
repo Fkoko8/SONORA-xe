@@ -5,39 +5,35 @@ import { z } from 'zod'
 
 import {
   ALBUM_STATUSES,
+  addToLibrary,
   bulkUpdateAlbums,
-  createAlbum,
-  deleteAlbum,
   getAlbum,
+  removeFromLibrary,
   reorderAlbum,
   replaceAlbumTracks,
   seedRankPositions,
   setAlbumStatus,
   toggleFavorite,
+  toggleLibrary,
   updateAlbum,
   type AlbumStatus,
   type BulkOperation,
 } from '@/lib/albums'
+import { isInLibrary } from '@/lib/catalog'
 import { requireSession } from '@/lib/auth'
 import { LastfmError } from '@/lib/lastfm'
-import { fetchTracklist, searchReleaseGroups, type MbSearchResult } from '@/lib/musicbrainz'
+import { fetchTracklist } from '@/lib/musicbrainz'
 import { linkScrobbles, refreshAlbumTrackPlays } from '@/lib/scrobbles'
 
 export type LibraryState = {
   error?: string
   message?: string
-  results?: MbSearchResult[]
 }
 
 function toMessage(error: unknown) {
   if (error instanceof LastfmError) return error.message
   if (error instanceof Error) return error.message
   return 'Nieoczekiwany błąd.'
-}
-
-/** Postgres unique violation — used to report duplicates in plain language. */
-function isDuplicate(error: unknown) {
-  return typeof error === 'object' && error !== null && (error as { code?: string }).code === '23505'
 }
 
 const ratingSchema = z
@@ -50,21 +46,18 @@ const ratingSchema = z
     'Ocena może mieć jedno miejsce po przecinku',
   )
 
-const albumFieldsSchema = z.object({
-  title: z.string().trim().min(1, 'Tytuł jest wymagany').max(300),
-  artist: z.string().trim().min(1, 'Wykonawca jest wymagany').max(300),
-  year: z.number().int().min(1800).max(2200).nullable().optional(),
-  category: z.string().trim().max(120).nullable().optional(),
-  genre: z.string().trim().max(120).nullable().optional(),
-  coverUrl: z.string().trim().max(1000).nullable().optional(),
-  releaseType: z.string().trim().max(80).nullable().optional(),
-  mbid: z.string().trim().max(64).nullable().optional(),
-  artistMbid: z.string().trim().max(64).nullable().optional(),
-  status: z.enum(ALBUM_STATUSES).optional(),
+/**
+ * Only the user's own fields are editable. The album's title, artist, year,
+ * cover and category belong to the SONORA catalog and are maintained by the
+ * importer, so there is deliberately no form that can change them.
+ */
+const userFieldsSchema = z.object({
   rating: ratingSchema.nullable().optional(),
   review: z.string().max(5000).nullable().optional(),
   notes: z.string().max(5000).nullable().optional(),
 })
+
+const idSchema = z.string().uuid('Nieprawidłowy identyfikator albumu.')
 
 function optionalNumber(value: FormDataEntryValue | null) {
   const raw = String(value ?? '').trim()
@@ -79,114 +72,125 @@ function optionalText(value: FormDataEntryValue | null) {
 }
 
 /* ------------------------------------------------------------------ */
-/* MusicBrainz search                                                  */
+/* Membership: catalog album -> My Library                             */
 /* ------------------------------------------------------------------ */
 
-export async function searchAlbumsAction(
-  _prev: LibraryState,
-  formData: FormData,
-): Promise<LibraryState> {
-  await requireSession()
-
-  const query = String(formData.get('query') ?? '').trim()
-  if (query.length < 2) {
-    return { error: 'Wpisz co najmniej 2 znaki.' }
-  }
-
-  try {
-    const results = await searchReleaseGroups(query, 12)
-    if (results.length === 0) {
-      return { results: [], message: 'Brak wyników w MusicBrainz.' }
-    }
-    return { results }
-  } catch (error) {
-    return { error: toMessage(error) }
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Create                                                              */
-/* ------------------------------------------------------------------ */
-
-export async function addAlbumAction(
+/**
+ * Adds an existing catalog album to the user's library.
+ *
+ * The album must already be in the SONORA catalog — this never creates an
+ * album. If the id is not in the pool, nothing is inserted and the user is
+ * told why, rather than being handed a duplicate of a shared record.
+ */
+export async function addToLibraryAction(
   _prev: LibraryState,
   formData: FormData,
 ): Promise<LibraryState> {
   const session = await requireSession()
 
-  const parsed = albumFieldsSchema.safeParse({
-    title: String(formData.get('title') ?? ''),
-    artist: String(formData.get('artist') ?? ''),
-    year: optionalNumber(formData.get('year')),
-    category: optionalText(formData.get('category')),
-    genre: optionalText(formData.get('genre')),
-    coverUrl: optionalText(formData.get('coverUrl')),
-    releaseType: optionalText(formData.get('releaseType')),
-    mbid: optionalText(formData.get('mbid')),
-    artistMbid: optionalText(formData.get('artistMbid')),
-    status: formData.get('status') ? String(formData.get('status')) : undefined,
-    rating: optionalNumber(formData.get('rating')),
-    review: optionalText(formData.get('review')),
-    notes: optionalText(formData.get('notes')),
-  })
+  const id = String(formData.get('id') ?? '')
+  if (!idSchema.safeParse(id).success) return { error: 'Nieprawidłowy identyfikator albumu.' }
 
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? 'Nieprawidłowe dane.' }
-  }
-
-  const input = parsed.data
+  const statusRaw = String(formData.get('status') ?? 'want_to_listen')
+  const status = ALBUM_STATUSES.includes(statusRaw as AlbumStatus)
+    ? (statusRaw as AlbumStatus)
+    : 'want_to_listen'
 
   try {
-    const album = await createAlbum(session.name, {
-      title: input.title,
-      artist: input.artist,
-      year: input.year ?? null,
-      category: input.category ?? null,
-      genre: input.genre ?? null,
-      cover_url: input.coverUrl ?? null,
-      release_type: input.releaseType ?? null,
-      mbid: input.mbid ?? null,
-      artist_mbid: input.artistMbid ?? null,
-      status: input.status,
-      rating: input.rating ?? null,
-      review: input.review ?? null,
-      notes: input.notes ?? null,
-    })
-
-    if (!album) return { error: 'Nie udało się dodać albumu.' }
-
-    // A tracklist is best-effort enrichment: failing to fetch it must not lose
-    // the album the user just added.
-    if (album.mbid) {
-      try {
-        const tracklist = await fetchTracklist(album.mbid)
-        if (tracklist.tracks.length > 0) {
-          await replaceAlbumTracks(session.name, album.id, tracklist.tracks)
-          await updateAlbum(session.name, album.id, {
-            track_count: tracklist.tracks.length,
-            duration_ms: tracklist.totalDurationMs,
-          })
-        }
-      } catch {
-        // Album stays valid without a tracklist; the details page can retry.
+    const album = await addToLibrary(session.name, id, status)
+    if (!album) {
+      return {
+        error:
+          'Tego albumu nie ma w katalogu SONORA. Najpierw dodaj go do katalogu, potem do biblioteki.',
       }
     }
 
-    await linkScrobbles(session.name, album.id)
+    // The album now exists in My Library, so past scrobbles can attach to it.
+    await linkScrobbles(session.name, id).catch(() => {})
 
     revalidatePath('/library')
     revalidatePath('/dashboard')
-    return { message: `Dodano „${album.title}” do biblioteki.` }
+    revalidatePath(`/album/${id}`)
+    revalidatePath('/statistics')
+    return { message: `Dodano „${album.title}” do Twojej biblioteki.` }
   } catch (error) {
-    if (isDuplicate(error)) {
-      return { error: 'Ten album jest już w Twojej bibliotece.' }
-    }
     return { error: toMessage(error) }
   }
 }
 
+/**
+ * Removes the album from My Library. The catalog row stays: it belongs to
+ * SONORA, not to this user.
+ */
+export async function removeFromLibraryAction(
+  _prev: LibraryState,
+  formData: FormData,
+): Promise<LibraryState> {
+  const session = await requireSession()
+
+  const id = String(formData.get('id') ?? '')
+  if (!idSchema.safeParse(id).success) return { error: 'Nieprawidłowy identyfikator albumu.' }
+
+  if (formData.get('confirm') !== 'yes') {
+    return { error: 'Potwierdź usunięcie z biblioteki.' }
+  }
+
+  const album = await getAlbum(session.name, id).catch(() => null)
+  if (!album) return { error: 'Ten album nie jest w Twojej bibliotece.' }
+
+  try {
+    const removed = await removeFromLibrary(session.name, id)
+    if (!removed) return { error: 'Nie udało się usunąć albumu z biblioteki.' }
+  } catch (error) {
+    return { error: toMessage(error) }
+  }
+
+  revalidatePath('/library')
+  revalidatePath('/dashboard')
+  revalidatePath('/rankings')
+  revalidatePath(`/album/${id}`)
+  return {
+    message: `„${album.title}” usunięty z biblioteki. W katalogu SONORA pozostaje.`,
+  }
+}
+
+/** Single-button add/remove, used on the album details page. */
+export async function toggleLibraryAction(
+  _prev: LibraryState,
+  formData: FormData,
+): Promise<LibraryState> {
+  const session = await requireSession()
+
+  const id = String(formData.get('id') ?? '')
+  if (!idSchema.safeParse(id).success) return { error: 'Nieprawidłowy identyfikator albumu.' }
+
+  try {
+    const { inLibrary, album } = await toggleLibrary(session.name, id)
+
+    if (inLibrary && album) {
+      await linkScrobbles(session.name, id).catch(() => {})
+    }
+
+    revalidatePath('/library')
+    revalidatePath('/dashboard')
+    revalidatePath(`/album/${id}`)
+    revalidatePath('/statistics')
+
+    return inLibrary
+      ? { message: `Dodano „${album?.title ?? 'album'}” do biblioteki.` }
+      : { message: 'Usunięto z biblioteki. Album zostaje w katalogu SONORA.' }
+  } catch (error) {
+    return { error: toMessage(error) }
+  }
+}
+
+/** True when the album is already owned, so a button can skip the round trip. */
+export async function libraryMembership(username: string, albumId: string) {
+  return isInLibrary(username, albumId)
+}
+
 /* ------------------------------------------------------------------ */
-/* Update                                                              */
+/* User-owned fields                                                   */
 /* ------------------------------------------------------------------ */
 
 export async function updateAlbumAction(
@@ -196,16 +200,9 @@ export async function updateAlbumAction(
   const session = await requireSession()
 
   const id = String(formData.get('id') ?? '')
-  if (!id) return { error: 'Brak identyfikatora albumu.' }
+  if (!idSchema.safeParse(id).success) return { error: 'Nieprawidłowy identyfikator albumu.' }
 
-  const parsed = albumFieldsSchema.partial().safeParse({
-    title: optionalText(formData.get('title')) ?? undefined,
-    artist: optionalText(formData.get('artist')) ?? undefined,
-    year: optionalNumber(formData.get('year')),
-    category: optionalText(formData.get('category')),
-    genre: optionalText(formData.get('genre')),
-    coverUrl: optionalText(formData.get('coverUrl')),
-    releaseType: optionalText(formData.get('releaseType')),
+  const parsed = userFieldsSchema.safeParse({
     rating: optionalNumber(formData.get('rating')),
     review: optionalText(formData.get('review')),
     notes: optionalText(formData.get('notes')),
@@ -217,35 +214,23 @@ export async function updateAlbumAction(
 
   try {
     const album = await updateAlbum(session.name, id, {
-      title: parsed.data.title,
-      artist: parsed.data.artist,
-      year: parsed.data.year ?? undefined,
-      category: parsed.data.category,
-      genre: parsed.data.genre,
-      cover_url: parsed.data.coverUrl,
-      release_type: parsed.data.releaseType,
-      rating: parsed.data.rating ?? undefined,
+      rating: parsed.data.rating,
       review: parsed.data.review,
       notes: parsed.data.notes,
     })
 
-    if (!album) return { error: 'Album nie istnieje.' }
-
-    // Renaming an album can change which scrobbles match it.
-    await linkScrobbles(session.name, id)
-
-    revalidatePath('/library')
-    revalidatePath(`/library/${id}`)
-    revalidatePath('/rankings')
-    revalidatePath('/statistics')
-    revalidatePath('/dashboard')
-    return { message: 'Zapisano zmiany.' }
+    if (!album) return { error: 'Ten album nie jest w Twojej bibliotece.' }
   } catch (error) {
-    if (isDuplicate(error)) {
-      return { error: 'Inny album w bibliotece ma już takiego wykonawcę i tytuł.' }
-    }
     return { error: toMessage(error) }
   }
+
+  revalidatePath('/library')
+  revalidatePath(`/album/${id}`)
+  revalidatePath('/rankings')
+  revalidatePath('/statistics')
+  revalidatePath('/dashboard')
+  revalidatePath('/journey')
+  return { message: 'Zapisano zmiany.' }
 }
 
 export async function rateAlbumAction(
@@ -256,7 +241,7 @@ export async function rateAlbumAction(
   const id = String(formData.get('id') ?? '')
   const rating = optionalNumber(formData.get('rating'))
 
-  if (!id) return { error: 'Brak identyfikatora albumu.' }
+  if (!idSchema.safeParse(id).success) return { error: 'Nieprawidłowy identyfikator albumu.' }
 
   if (rating !== null) {
     const parsed = ratingSchema.safeParse(rating)
@@ -267,13 +252,13 @@ export async function rateAlbumAction(
 
   try {
     const album = await updateAlbum(session.name, id, { rating })
-    if (!album) return { error: 'Album nie istnieje.' }
+    if (!album) return { error: 'Ten album nie jest w Twojej bibliotece.' }
   } catch (error) {
     return { error: toMessage(error) }
   }
 
   revalidatePath('/library')
-  revalidatePath(`/library/${id}`)
+  revalidatePath(`/album/${id}`)
   revalidatePath('/rankings')
   revalidatePath('/statistics')
   return { message: rating === null ? 'Usunięto ocenę.' : `Ocena zapisana: ${rating.toFixed(1)}.` }
@@ -287,20 +272,20 @@ export async function setStatusAction(
   const id = String(formData.get('id') ?? '')
   const status = String(formData.get('status') ?? '')
 
-  if (!id) return { error: 'Brak identyfikatora albumu.' }
+  if (!idSchema.safeParse(id).success) return { error: 'Nieprawidłowy identyfikator albumu.' }
   if (!ALBUM_STATUSES.includes(status as AlbumStatus)) {
     return { error: 'Nieznany status.' }
   }
 
   try {
     const album = await setAlbumStatus(session.name, id, status as AlbumStatus)
-    if (!album) return { error: 'Album nie istnieje.' }
+    if (!album) return { error: 'Ten album nie jest w Twojej bibliotece.' }
   } catch (error) {
     return { error: toMessage(error) }
   }
 
   revalidatePath('/library')
-  revalidatePath(`/library/${id}`)
+  revalidatePath(`/album/${id}`)
   revalidatePath('/dashboard')
   return { message: 'Status zaktualizowany.' }
 }
@@ -313,49 +298,63 @@ export async function toggleFavoriteAction(
   const id = String(formData.get('id') ?? '')
   const favorite = formData.get('favorite') === 'true'
 
-  if (!id) return { error: 'Brak identyfikatora albumu.' }
+  if (!idSchema.safeParse(id).success) return { error: 'Nieprawidłowy identyfikator albumu.' }
 
   try {
     const album = await toggleFavorite(session.name, id, favorite)
-    if (!album) return { error: 'Album nie istnieje.' }
+    if (!album) return { error: 'Ten album nie jest w Twojej bibliotece.' }
   } catch (error) {
     return { error: toMessage(error) }
   }
 
   revalidatePath('/library')
-  revalidatePath(`/library/${id}`)
+  revalidatePath(`/album/${id}`)
   revalidatePath('/rankings')
   return { message: favorite ? 'Dodano do ulubionych.' : 'Usunięto z ulubionych.' }
 }
 
-export async function deleteAlbumAction(
+/* ------------------------------------------------------------------ */
+/* Tracklist                                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Clear one text field of the membership row (review or notes).
+ *
+ * A separate action rather than an empty textarea: an empty submit is
+ * ambiguous between "I cleared it" and "the form never loaded my text", and
+ * getting that wrong would silently erase a long review.
+ */
+export async function clearUserTextAction(
   _prev: LibraryState,
   formData: FormData,
 ): Promise<LibraryState> {
   const session = await requireSession()
-  const id = String(formData.get('id') ?? '')
 
-  if (!id) return { error: 'Brak identyfikatora albumu.' }
-  if (formData.get('confirm') !== 'yes') {
-    return { error: 'Potwierdź usunięcie albumu.' }
-  }
+  const id = String(formData.get('id') ?? '')
+  const field = String(formData.get('field') ?? '')
+  if (!idSchema.safeParse(id).success) return { error: 'Nieprawidłowy identyfikator albumu.' }
+  if (field !== 'review' && field !== 'notes') return { error: 'Nieznane pole.' }
 
   try {
-    const existing = await getAlbum(session.name, id)
-    if (!existing) return { error: 'Album nie istnieje.' }
-
-    const removed = await deleteAlbum(session.name, id)
-    if (!removed) return { error: 'Nie udało się usunąć albumu.' }
+    const album = await updateAlbum(session.name, id, { [field]: null })
+    if (!album) return { error: 'Ten album nie jest w Twojej bibliotece.' }
   } catch (error) {
     return { error: toMessage(error) }
   }
 
   revalidatePath('/library')
-  revalidatePath('/dashboard')
-  revalidatePath('/rankings')
-  return { message: 'Album usunięty z biblioteki.' }
+  revalidatePath(`/album/${id}`)
+  revalidatePath('/journey')
+  return { message: field === 'review' ? 'Recenzja usunięta.' : 'Notatki usunięte.' }
 }
 
+/**
+ * Refetches the tracklist from MusicBrainz into this user's own copy.
+ *
+ * The tracklist is cached per user rather than in the catalog so the catalog
+ * stays read-only from the app; `track_count` and `duration_ms` on the catalog
+ * row are the importer's business.
+ */
 export async function refreshTracklistAction(
   _prev: LibraryState,
   formData: FormData,
@@ -363,9 +362,13 @@ export async function refreshTracklistAction(
   const session = await requireSession()
   const id = String(formData.get('id') ?? '')
 
-  const album = id ? await getAlbum(session.name, id) : null
-  if (!album) return { error: 'Album nie istnieje.' }
-  if (!album.mbid) return { error: 'Ten album nie ma identyfikatora MusicBrainz — dodaj go ponownie z wyszukiwania.' }
+  if (!idSchema.safeParse(id).success) return { error: 'Nieprawidłowy identyfikator albumu.' }
+
+  const album = await getAlbum(session.name, id).catch(() => null)
+  if (!album) return { error: 'Ten album nie jest w Twojej bibliotece.' }
+  if (!album.mbid) {
+    return { error: 'Ten album nie ma identyfikatora MusicBrainz w katalogu SONORA.' }
+  }
 
   try {
     const tracklist = await fetchTracklist(album.mbid)
@@ -374,16 +377,12 @@ export async function refreshTracklistAction(
     }
 
     await replaceAlbumTracks(session.name, id, tracklist.tracks)
-    await updateAlbum(session.name, id, {
-      track_count: tracklist.tracks.length,
-      duration_ms: tracklist.totalDurationMs,
-    })
     await refreshAlbumTrackPlays(session.name, id)
   } catch (error) {
     return { error: toMessage(error) }
   }
 
-  revalidatePath(`/library/${id}`)
+  revalidatePath(`/album/${id}`)
   return { message: 'Pobrano tracklistę z MusicBrainz.' }
 }
 
@@ -399,7 +398,7 @@ export async function reorderAlbumAction(
   const id = String(formData.get('id') ?? '')
   const direction = formData.get('direction') === 'up' ? 'up' : 'down'
 
-  if (!id) return { error: 'Brak identyfikatora albumu.' }
+  if (!idSchema.safeParse(id).success) return { error: 'Nieprawidłowy identyfikator albumu.' }
 
   try {
     const moved = await reorderAlbum(session.name, id, direction)
@@ -427,6 +426,10 @@ export async function seedRankingAction(): Promise<void> {
 /* Bulk operations                                                     */
 /* ------------------------------------------------------------------ */
 
+/**
+ * "remove" drops the albums from My Library. The catalog rows survive — only
+ * the membership is deleted.
+ */
 export async function bulkAlbumsAction(
   _prev: LibraryState,
   formData: FormData,
@@ -448,11 +451,11 @@ export async function bulkAlbumsAction(
   const op = String(formData.get('op') ?? '')
   let operation: BulkOperation
 
-  if (op === 'delete') {
+  if (op === 'remove') {
     if (formData.get('confirm') !== 'yes') {
-      return { error: 'Potwierdź masowe usunięcie.' }
+      return { error: 'Potwierdź masowe usunięcie z biblioteki.' }
     }
-    operation = { type: 'delete' }
+    operation = { type: 'remove' }
   } else if (op === 'status') {
     const status = String(formData.get('status') ?? '')
     if (!ALBUM_STATUSES.includes(status as AlbumStatus)) {
@@ -461,6 +464,18 @@ export async function bulkAlbumsAction(
     operation = { type: 'status', status: status as AlbumStatus }
   } else if (op === 'favorite') {
     operation = { type: 'favorite', favorite: formData.get('favorite') === 'true' }
+  } else if (op === 'rating') {
+    const rating = optionalNumber(formData.get('rating'))
+    if (rating === null) {
+      return { error: 'Wpisz ocenę od 1.0 do 10.0 albo użyj przycisku „Bez oceny”.' }
+    }
+    const parsed = ratingSchema.safeParse(rating)
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? 'Nieprawidłowa ocena.' }
+    }
+    operation = { type: 'rating', rating: parsed.data }
+  } else if (op === 'rating_clear') {
+    operation = { type: 'rating', rating: null }
   } else {
     return { error: 'Nieznana operacja.' }
   }
@@ -473,10 +488,26 @@ export async function bulkAlbumsAction(
     revalidatePath('/rankings')
     revalidatePath('/statistics')
 
-    if (operation.type === 'delete') {
-      return { message: `Usunięto ${updated} albumów.` }
+    if (operation.type === 'remove') {
+      return {
+        message: `Usunięto ${updated} albumów z biblioteki. Katalog SONORA bez zmian.`,
+      }
     }
-    return { message: `Zaktualizowano ${updated} albumów.` }
+    if (operation.type === 'rating') {
+      return {
+        message:
+          updated === 0
+            ? 'Żaden zaznaczony album nie miał innej oceny — nic nie zmieniono.'
+            : operation.rating === null
+              ? `Usunięto ocenę z ${updated} albumów.`
+              : `Ustawiono ocenę ${operation.rating.toFixed(1)} dla ${updated} albumów.`,
+      }
+    }
+    return {
+      message: updated === 0
+        ? 'Żaden zaznaczony album nie miał innego statusu — nic nie zmieniono.'
+        : `Zaktualizowano ${updated} albumów.`,
+    }
   } catch (error) {
     return { error: toMessage(error) }
   }

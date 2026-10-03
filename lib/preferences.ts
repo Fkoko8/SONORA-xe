@@ -2,9 +2,12 @@ import { asUser, asUserOne, q } from '@/lib/db'
 import type { AlbumStatus } from '@/lib/albums'
 
 /**
- * The roulette draws from one *category* at a time — genre is only a
- * descriptive label and deliberately has no scope of its own, otherwise every
- * genre would silently become a separate draw pool.
+ * The roulette draws from the SONORA CATALOG, so a "scope" narrows that pool.
+ *
+ * `category`, `artist` and `year` are plain modes — they pick which extra
+ * filter the form shows and add no membership clause of their own. The rest
+ * describe the relation between a catalog album and My Library. `genre` is
+ * deliberately absent: a descriptive tag would silently become a draw pool.
  */
 export const ROULETTE_SCOPES = [
   'unlistened',
@@ -20,9 +23,9 @@ export const ROULETTE_SCOPES = [
 export type RouletteScope = (typeof ROULETTE_SCOPES)[number]
 
 export const SCOPE_LABELS: Record<RouletteScope, string> = {
-  all: 'Wszystkie albumy',
-  unlistened: 'Nieprzesłuchane',
-  unrated: 'Bez oceny',
+  all: 'Cały katalog',
+  unlistened: 'Nie w Twojej bibliotece',
+  unrated: 'W bibliotece, bez oceny',
   favorites: 'Ulubione',
   category: 'Wg kategorii',
   artist: 'Wg wykonawcy',

@@ -5,7 +5,7 @@ import {
   getTopTracks,
   getUserInfo,
   lfArtistName,
-  pickImage,
+  pickLargestImage,
   type LastfmSession,
   type LfImage,
   type LfTrack,
@@ -53,6 +53,19 @@ export type LastfmHomeStats = {
   recentTotal: number
 }
 
+/**
+ * Picks the biggest artwork Last.fm actually returned.
+ *
+ * Matching one exact size meant an artist whose entry only carried `extralarge`
+ * and `mega` — or only `medium` — came back with no image at all, and the
+ * homepage showed a placeholder instead of their photo. Walking the size list
+ * means a real picture is used whenever one exists, and the placeholder only
+ * appears for artists who genuinely have none.
+ */
+function pickArtwork(images: LfImage[] | undefined) {
+  return pickLargestImage(images)
+}
+
 function toItem(
   entry: {
     name: string
@@ -67,7 +80,7 @@ function toItem(
     name: entry.name,
     artist: lfArtistName(entry.artist) ?? fallbackArtist,
     url: entry.url,
-    image: pickImage(entry.image, 'large') ?? null,
+    image: pickArtwork(entry.image),
     playcount: Number(entry.playcount ?? 0),
   }
 }
@@ -90,14 +103,14 @@ export async function getLastfmHomeStats(session: LastfmSession): Promise<Lastfm
     name: track.name,
     artist: lfArtistName(track.artist) ?? 'Nieznany wykonawca',
     url: track.url,
-    image: pickImage(track.image, 'small') ?? null,
+    image: pickArtwork(track.image),
     playedAt: track.date?.['#text'] ?? null,
   }))
 
   return {
     username: user.name,
     realname: user.realname ?? null,
-    avatar: pickImage(user.image, 'extralarge') ?? null,
+    avatar: pickArtwork(user.image),
     profileUrl: user.url,
     playcount: Number(user.playcount ?? 0),
     country: user.country ?? null,

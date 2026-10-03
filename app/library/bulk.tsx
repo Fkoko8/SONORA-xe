@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useActionState } from 'react'
-import { Check, Heart, LoaderCircle, Trash2 } from 'lucide-react'
+import { Check, Heart, LoaderCircle, Star, StarOff, Trash2 } from 'lucide-react'
 
 import { bulkAlbumsAction, type LibraryState } from '@/app/library/actions'
 import { ALBUM_STATUSES, STATUS_LABELS, type AlbumStatus } from '@/lib/albums'
@@ -107,6 +107,56 @@ export function BulkProvider({ children }: { children: ReactNode }) {
               ))}
             </select>
 
+            <input
+              name="rating"
+              type="number"
+              min={1}
+              max={10}
+              step={0.1}
+              placeholder="np. 8.5"
+              aria-label="Ocena dla zaznaczonych albumów (pusta = usuń ocenę)"
+              className="h-9 w-28 rounded-lg border border-border bg-background/60 px-2 text-sm outline-none"
+            />
+            <button
+              type="submit"
+              name="op"
+              value="rating"
+              disabled={pending}
+              onClick={() => {
+                setOp('rating')
+                setArmed(false)
+              }}
+              title="Ustaw ocenę dla zaznaczonych albumów"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm transition hover:bg-muted disabled:opacity-60"
+            >
+              {pending && op === 'rating' ? (
+                <LoaderCircle className="size-3.5 animate-spin" />
+              ) : (
+                <Star className="size-3.5" />
+              )}
+              Ocena
+            </button>
+
+            <button
+              type="submit"
+              name="op"
+              value="rating_clear"
+              disabled={pending}
+              onClick={() => {
+                setOp('rating_clear')
+                setArmed(false)
+              }}
+              title="Usuń ocenę zaznaczonych albumów"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm text-muted-foreground transition hover:bg-muted disabled:opacity-60"
+            >
+              {pending && op === 'rating_clear' ? (
+                <LoaderCircle className="size-3.5 animate-spin" />
+              ) : (
+                <StarOff className="size-3.5" />
+              )}
+              Bez oceny
+            </button>
+
             <button
               type="submit"
               name="op"
@@ -145,25 +195,26 @@ export function BulkProvider({ children }: { children: ReactNode }) {
             <button
               type="submit"
               name="op"
-              value="delete"
+              value="remove"
               disabled={pending}
               onClick={(event) => {
                 // Two-step confirm: the first click arms the button, the second
-                // (with `confirm` already present in the form) actually deletes.
+                // (with `confirm` already present in the form) actually removes.
                 if (!armed) {
                   event.preventDefault()
                   setArmed(true)
-                  setOp('delete')
+                  setOp('remove')
                 }
               }}
+              title="Usuń z biblioteki — katalog SONORA zostaje nietknięty"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-destructive/40 px-3 text-sm text-destructive transition hover:bg-destructive/10 disabled:opacity-60"
             >
-              {pending && op === 'delete' ? (
+              {pending && op === 'remove' ? (
                 <LoaderCircle className="size-3.5 animate-spin" />
               ) : (
                 <Trash2 className="size-3.5" />
               )}
-              {armed ? `Potwierdź (${selected.size})` : 'Usuń'}
+              {armed ? `Potwierdź (${selected.size})` : 'Usuń z biblioteki'}
             </button>
 
             {armed ? <input type="hidden" name="confirm" value="yes" /> : null}

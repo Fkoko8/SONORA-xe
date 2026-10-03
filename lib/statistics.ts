@@ -90,16 +90,21 @@ function toNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+const FROM = `
+  from public.library_albums l
+  join public.albums a on a.id = l.album_id
+`
+
 async function getGenres(username: string): Promise<GenreSlice[]> {
   const [rows] = await asUser(username, [
     q(
-      `select genre,
+      `select a.genre,
               count(*)::int as albums,
-              coalesce(sum(played_count), 0)::int as plays,
-              avg(rating)::numeric(4,2) as avg_rating
-       from public.albums
-       where genre is not null and genre <> ''
-       group by genre order by plays desc, albums desc limit 12`,
+              coalesce(sum(l.played_count), 0)::int as plays,
+              avg(l.rating)::numeric(4,2) as avg_rating
+       ${FROM}
+       where a.genre is not null and a.genre <> ''
+       group by a.genre order by plays desc, albums desc limit 12`,
       [],
     ),
   ])
@@ -114,14 +119,15 @@ async function getGenres(username: string): Promise<GenreSlice[]> {
 /**
  * Listening time can only be estimated: Last.fm does not expose per-scrobble
  * durations, so this multiplies each album's known duration by its scrobble
- * count and reports how many albums it could actually cover.
+ * count and reports how many albums it could actually cover. Only albums the
+ * user actually owns are counted, since the play counts live on the membership.
  */
 async function getListeningTime(username: string): Promise<ListeningTimeEstimate> {
   const [rows] = await asUser(username, [
     q(
-      `select coalesce(sum(duration_ms * played_count), 0)::bigint as total_ms,
-              count(*) filter (where duration_ms is not null and played_count > 0)::int as covered
-       from public.albums`,
+      `select coalesce(sum(a.duration_ms * l.played_count), 0)::bigint as total_ms,
+              count(*) filter (where a.duration_ms is not null and l.played_count > 0)::int as covered
+       ${FROM}`,
       [],
     ),
   ])
@@ -139,9 +145,9 @@ async function getListeningTime(username: string): Promise<ListeningTimeEstimate
 async function getTopAlbumsByPlays(username: string, limit = 10): Promise<MostPlayedAlbum[]> {
   const [rows] = await asUser(username, [
     q(
-      `select id, title, artist, played_count, cover_url, rating
-       from public.albums where played_count > 0
-       order by played_count desc, lower(title) asc limit $1`,
+      `select a.id, a.title, a.artist, l.played_count, a.cover_url, l.rating
+       ${FROM} where l.played_count > 0
+       order by l.played_count desc, lower(a.title) asc limit $1`,
       [limit],
     ),
   ])
@@ -158,9 +164,9 @@ async function getTopAlbumsByPlays(username: string, limit = 10): Promise<MostPl
 async function getHighestRated(username: string, limit = 10): Promise<HighestRated[]> {
   const [rows] = await asUser(username, [
     q(
-      `select id, title, artist, rating, cover_url, year
-       from public.albums where rating is not null
-       order by rating desc, lower(title) asc limit $1`,
+      `select a.id, a.title, a.artist, l.rating, a.cover_url, a.year
+       ${FROM} where l.rating is not null
+       order by l.rating desc, lower(a.title) asc limit $1`,
       [limit],
     ),
   ])

@@ -11,6 +11,8 @@ export type RouletteState = {
   error?: string
   message?: string
   album?: Album | null
+  /** Whether the drawn album is already in this user's My Library. */
+  inLibrary?: boolean
   poolSize?: number
   /** Bumped on every draw so the client can retrigger its animation. */
   drawId?: number
@@ -59,15 +61,21 @@ export async function drawAction(
   const preferences = await getPreferences(session.name)
 
   try {
-    const { album, poolSize } = await drawAlbum(
+    const { album, poolSize, inLibrary } = await drawAlbum(
       session.name,
       filters,
       preferences.excludeRecent,
     )
 
     if (!album) {
+      // An empty pool is a normal state, not a failure: a category can be part
+      // of the roulette before the catalog holds anything for it (Rap is the
+      // obvious case). It gets its own wording so the page never looks broken.
+      const scopeName = filters.category ?? null
       return {
-        error: 'Brak albumów spełniających te kryteria. Zmień filtry lub dodaj albumy do biblioteki.',
+        error: scopeName
+          ? `Pula „${scopeName}” jest jeszcze pusty — katalog SONORA nie ma w niej żadnego albumu. Wybierz inną kategorię albo zasil katalog w Ustawieniach.`
+          : 'Żaden album w katalogu nie pasuje do tych filtrów. Zmień zakres lub wyczyść filtry.',
         poolSize: 0,
         drawId: Date.now(),
       }
@@ -76,9 +84,12 @@ export async function drawAction(
     revalidatePath('/roulette')
     return {
       album,
+      inLibrary,
       poolSize,
       drawId: Date.now(),
-      message: `Wylosowano z puli ${poolSize} albumów.`,
+      message: inLibrary
+        ? `Wylosowano z puli ${poolSize} albumów — masz go już w bibliotece.`
+        : `Wylosowano z puli ${poolSize} albumów — nowy dla Ciebie, z katalogu SONORA.`,
     }
   } catch (error) {
     return { error: error instanceof Error ? error.message : 'Losowanie nie powiodło się.' }
@@ -95,7 +106,7 @@ export async function markListenedAction(
 
   try {
     const album = await setAlbumStatus(session.name, id, 'listened')
-    if (!album) return { error: 'Album nie istnieje.' }
+    if (!album) return { error: 'Ten album nie jest w Twojej bibliotece.' }
   } catch (error) {
     return { error: error instanceof Error ? error.message : 'Nie udało się zapisać.' }
   }

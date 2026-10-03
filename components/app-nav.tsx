@@ -10,6 +10,7 @@ import {
   History,
   LayoutDashboard,
   Library,
+  ListChecks,
   ListMusic,
   Music4,
   Settings,
@@ -21,12 +22,14 @@ import { cn } from '@/lib/utils'
 
 const LINKS = [
   { href: '/dashboard', label: 'Pulpit', icon: LayoutDashboard },
-  { href: '/library', label: 'Biblioteka', icon: Library },
+  // Katalog is the shared pool; Biblioteka is only what this user owns.
+  { href: '/catalog', label: 'Katalog', icon: Library },
+  { href: '/library', label: 'Moja biblioteka', icon: ListMusic },
   { href: '/rankings', label: 'Rankingi', icon: Trophy },
   { href: '/roulette', label: 'Ruletka', icon: Dices },
   { href: '/discover', label: 'Odkrywaj', icon: Compass },
   { href: '/favorites', label: 'Ulubione', icon: Heart },
-  { href: '/collections', label: 'Kolekcje', icon: ListMusic },
+  { href: '/collections', label: 'Kolekcje', icon: ListChecks },
   { href: '/journey', label: 'Podróż', icon: History },
   { href: '/statistics', label: 'Statystyki', icon: BarChart3 },
   { href: '/settings', label: 'Ustawienia', icon: Settings },

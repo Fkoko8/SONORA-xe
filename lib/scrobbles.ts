@@ -188,8 +188,13 @@ export async function getSyncHistory(username: string, limit = 10): Promise<Sync
 }
 
 /**
- * Attaches scrobbles to library albums by artist+album name and refreshes the
- * derived play counters. Only `played_count` and `last_played_at` are written.
+ * Attaches scrobbles to catalog albums by artist+album name, then refreshes the
+ * play counters on the user's own membership rows.
+ *
+ * The link step reads only the catalog, so a scrobble can be matched even when
+ * the album is not in My Library — listening is Last.fm's business. The counters
+ * are written to `library_albums` because that is the only place a play count
+ * may live now.
  */
 export async function linkScrobbles(username: string, albumId?: string) {
   const params: unknown[] = []
@@ -208,7 +213,7 @@ export async function linkScrobbles(username: string, albumId?: string) {
       params,
     ),
     q(
-      `update public.albums a
+      `update public.library_albums l
        set played_count = coalesce(agg.n, 0),
            last_played_at = agg.last_uts,
            updated_at = now()
@@ -218,9 +223,9 @@ export async function linkScrobbles(username: string, albumId?: string) {
          where album_id is not null
          group by album_id
        ) agg
-       where a.id = agg.album_id
-         and (a.played_count is distinct from agg.n or a.last_played_at is distinct from agg.last_uts)
-       returning a.id`,
+       where l.album_id = agg.album_id
+         and (l.played_count is distinct from agg.n or l.last_played_at is distinct from agg.last_uts)
+       returning l.album_id`,
       [],
     ),
   ])
@@ -416,10 +421,11 @@ export async function getMostReturnedAlbums(username: string, limit = 8) {
 export async function getLongestPostponed(username: string, limit = 8) {
   const [rows] = await asUser(username, [
     q(
-      `select id, title, artist, cover_url, year, created_at
-       from public.albums
-       where played_count = 0 and status in ('want_to_listen', 'listening')
-       order by created_at asc
+      `select a.id, a.title, a.artist, a.cover_url, a.year, l.created_at
+       from public.library_albums l
+       join public.albums a on a.id = l.album_id
+       where l.played_count = 0 and l.status in ('want_to_listen', 'listening')
+       order by l.created_at asc
        limit $1`,
       [limit],
     ),

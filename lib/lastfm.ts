@@ -51,6 +51,53 @@ export function signCall(
   return createHash('md5').update(`${base}${secret}`, 'utf8').digest('hex')
 }
 
+/**
+ * Performs one signed Last.fm call and unwraps the payload.
+ *
+ * Signing is handled here rather than at each call site because every method
+ * needs it, including the write methods that only run during an auth flow.
+ */
+export async function lastfmCall<T>(
+  method: string,
+  params: Record<string, string | number | undefined>,
+  credentials: LastfmCredentials,
+): Promise<T> {
+  // `api_key` and `format` travel with the request but are excluded from the
+  // signature by `signCall`, so passing them through it is correct.
+  const fields: Record<string, string> = {
+    method,
+    api_key: credentials.apiKey,
+    format: 'json',
+    ...params,
+  }
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined) fields[key] = String(value)
+  }
+
+  const body = { ...fields, api_sig: signCall(fields, credentials.apiSecret) }
+
+  const response = await fetch(ENDPOINT, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(body).toString(),
+    cache: 'no-store',
+  })
+
+  const text = await response.text()
+  let payload: Record<string, unknown>
+  try {
+    payload = JSON.parse(text) as Record<string, unknown>
+  } catch {
+    throw new LastfmError(`Last.fm zwrócił odpowiedź inną niż JSON (${response.status}).`)
+  }
+
+  if (typeof payload.error === 'number') {
+    throw new LastfmError(String(payload.message ?? 'Błąd Last.fm'), payload.error)
+  }
+
+  return payload as T
+}
+
 type CallOptions = LastfmCredentials & {
   sk?: string
 }
@@ -88,20 +135,63 @@ export async function lastfmRequest<T>(
 
   const send = async (bodyFields: Record<string, string>) => {
     const body = { ...bodyFields, api_sig: signCall(bodyFields, options.apiSecret) }
+    const encoded = new URLSearchParams(body).toString()
 
-    const response = await fetch(ENDPOINT, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams(body).toString(),
-      cache: 'no-store',
-    })
+    /*
+     * Retries cover only what can succeed on a second try: a dropped connection,
+     * a 5xx, and Last.fm's own "rate limit exceeded" (error 8). An invalid key
+     * or a bad parameter is not retried — repeating it would just triple the
+     * latency of a request that is going to fail anyway.
+     */
+    let lastError: LastfmError | null = null
 
-    const text = await response.text()
-    try {
-      return JSON.parse(text) as Record<string, unknown>
-    } catch {
-      throw new LastfmError(`Last.fm returned a non-JSON response (${response.status}).`)
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 300 * attempt * attempt))
+
+      try {
+        const response = await fetch(ENDPOINT, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: encoded,
+          cache: 'no-store',
+        })
+
+        const text = await response.text()
+        let payload: Record<string, unknown>
+        try {
+          payload = JSON.parse(text) as Record<string, unknown>
+        } catch {
+          if (response.status >= 500 && attempt < 2) {
+            lastError = new LastfmError(
+              `Last.fm zwrócił odpowiedź inną niż JSON (${response.status}).`,
+            )
+            continue
+          }
+          throw new LastfmError(`Last.fm zwrócił odpowiedź inną niż JSON (${response.status}).`)
+        }
+
+        if (payload.error === 8 && attempt < 2) {
+          lastError = new LastfmError('Last.fm ograniczył liczbę zapytań — ponawiam.')
+          continue
+        }
+
+        return payload
+      } catch (error) {
+        if (error instanceof LastfmError) throw error
+        if (attempt < 2) {
+          lastError = new LastfmError(
+            error instanceof Error ? error.message : 'Nie udało się połączyć z Last.fm.',
+          )
+          continue
+        }
+        throw new LastfmError(
+          lastError?.message ??
+            (error instanceof Error ? error.message : 'Nie udało się połączyć z Last.fm.'),
+        )
+      }
     }
+
+    throw lastError ?? new LastfmError('Nie udało się połączyć z Last.fm.')
   }
 
   let payload = await send(fields)
@@ -242,13 +332,51 @@ function firstText(value: unknown, keys: string[]): string | null {
 
 const IMAGE_SIZES: LfImage['size'][] = ['mega', 'extralarge', 'large', 'medium', 'small']
 
-/** The biggest cover Last.fm actually has, falling back down the list. */
-export function pickLargestImage(images: LfImage[] | undefined) {
+/** Anything the API might hand back as an image entry, not just the typed one. */
+type LooseImage = { size?: string; '#text'?: string } | null | undefined
+
+/**
+ * A usable artwork URL, or null.
+ *
+ * Last.fm marks "no image" with an empty string as often as with a missing
+ * entry, and an occasional entry arrives with an unexpected size label. Both
+ * used to leak into the UI as `<img src="">`, which renders as a broken image
+ * instead of the placeholder, so a candidate has to be a real http(s) URL to be
+ * accepted.
+ */
+function usableImageUrl(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null
+  const url = value.trim()
+  if (!url) return null
+  if (!/^https?:\/\//i.test(url)) return null
+  return url
+}
+
+/**
+ * The biggest cover Last.fm actually has, falling back down the list.
+ *
+ * Matching one exact size meant an artist whose entry only carried
+ * `extralarge`, or only `medium`, came back with no image at all and the
+ * homepage showed a placeholder instead of their photo. Anything outside the
+ * known size list is still considered last, so an unrecognised label costs the
+ * user nothing.
+ */
+export function pickLargestImage(images: LfImage[] | undefined | null) {
   if (!images?.length) return null
+  const loose = images as LooseImage[]
+
   for (const size of IMAGE_SIZES) {
-    const found = images.find((image) => image.size === size && image['#text'])
-    if (found) return found['#text']
+    const found = loose.find((image) => image?.size === size)
+    const url = usableImageUrl(found?.['#text'])
+    if (url) return url
   }
+
+  // An entry with no recognised size still beats showing nothing.
+  for (const image of loose) {
+    const url = usableImageUrl(image?.['#text'])
+    if (url) return url
+  }
+
   return null
 }
 

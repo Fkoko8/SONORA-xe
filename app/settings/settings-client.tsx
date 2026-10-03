@@ -192,6 +192,14 @@ export function RoulettePreferencesForm({ preferences }: { preferences: Preferen
   )
 }
 
+/**
+ * Operator panel for the shared SONORA catalog.
+ *
+ * This is not the user's library: the catalog is one album list for the whole
+ * installation, seeded through the owner connection because the app role has
+ * SELECT only on `albums`. Membership is a separate thing entirely, done from
+ * Discover or the album page.
+ */
 export function CataloguePanel({
   category,
   size,
@@ -200,37 +208,33 @@ export function CataloguePanel({
 }: {
   category: string
   size: number
+  /** How many of the catalog albums this user has added to My Library. */
   inLibrary: number
   genreCount: number
 }) {
   const [state, formAction, pending] = useActionState(seedCatalogueAction, initial)
-  const complete = inLibrary >= size
 
   return (
     <form action={formAction} className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 ${
-            complete
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-              : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
-          }`}
-        >
-          <span
-            className={`size-1.5 rounded-full ${complete ? 'bg-emerald-400' : 'bg-amber-400'}`}
-          />
-          {inLibrary} / {size} albumów
+        <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-muted/40 px-2.5 py-1">
+          <span className="size-1.5 rounded-full bg-emerald-400" />
+          {size} albumów w katalogu
         </span>
         <span className="text-muted-foreground">
           Pula losowania: {category} · {genreCount}{' '}
           {genreCount === 1 ? 'gatunek' : 'gatunków'} opisowych
         </span>
+        <span className="text-muted-foreground">
+          · {inLibrary} z nich masz w bibliotece
+        </span>
       </div>
 
       <p className="text-sm text-muted-foreground">
-        Cały katalog trafia do jednej puli losowania „{category}”. Gatunki (Grunge, Classic
-        Rock, Thrash Metal…) zostają wyłącznie opisem albumu — nigdy nie tworzą osobnej puli,
-        więc losowanie zawsze ciągnie z całego „{category}”.
+        Katalog SONORA jest wspólną pulą albumów — ta sama dla wszystkich użytkowników, i
+        nie jest Twoją biblioteką. Cała pula trafia do jednej kategorii losowania „
+        {category}”. Gatunki (Grunge, Classic Rock, Thrash Metal…) zostają wyłącznie opisem
+        albumu — nigdy nie tworzą osobnej puli.
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -244,12 +248,17 @@ export function CataloguePanel({
           ) : (
             <Database className="size-4" />
           )}
-          {complete ? 'Sprawdź / uzupełnij katalog' : 'Dodaj katalog do biblioteki'}
+          Zasiej / odśwież katalog
         </button>
         <span className="text-xs text-muted-foreground">
-          Ponowne dodanie nie nadpisuje Twoich ocen ani notatek.
+          Ponowne uruchomienie odświeża tylko opisy; nie dotyka Twoich ocen ani notatek.
         </span>
       </div>
+
+      <p className="text-xs text-muted-foreground">
+        Albumy dodajesz do swojej biblioteki osobno — w sekcji{' '}
+        <span className="text-foreground">Odkrywaj → Katalog</span>.
+      </p>
 
       <Feedback state={state} />
     </form>
@@ -278,9 +287,9 @@ export function MatchPanel({ unmatched }: { unmatched: number }) {
       </div>
 
       <p className="text-sm text-muted-foreground">
-        Albumy dostają prawdziwe dane z Last.fm: okładkę, identyfikator MusicBrainz, rok
-        wydania i liczbę utworów. Dopasowanie działa partiami po 12 — kliknij tyle razy, ile
-        trzeba. Gatunek i kategoria pozostają takie, jak je wpisałeś.
+        Albumy w katalogu dostają prawdziwe dane z Last.fm: okładkę, identyfikator
+        MusicBrainz, rok wydania i liczbę utworów. Dopasowanie działa partiami po 12 — kliknij
+        tyle razy, ile trzeba. Gatunek i kategoria pozostają takie, jak je ma katalog.
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -345,9 +354,11 @@ export function DataTransferPanel({ username }: { username: string }) {
         </label>
 
         <p className="text-xs text-muted-foreground">
-          Import scala dane: istniejące albumy (ten sam wykonawca i tytuł) pozostają
-          nietknięte, więc nie nadpisze Twoich ocen ani recenzji. Kolekcje z backupu JSON
-          są odtwarzane automatycznie.
+          Import przypisuje do Twojej biblioteki wyłącznie albumy, które już istnieją
+          w katalogu SONORA — nie tworzy nowych albumów, więc nie powstaną duplikaty
+          wspólnych rekordów. Albumy spoza katalogu są pomijane i wypisywane z nazwy. Istniejące
+          wpisy pozostają nietknięte, więc nie nadpisze to Twoich ocen ani recenzji. Kolekcje
+          z backupu JSON są odtwarzane automatycznie.
         </p>
 
         <div className="flex items-center gap-3">

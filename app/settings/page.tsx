@@ -12,8 +12,9 @@ import {
 } from '@/app/settings/settings-client'
 import { AppNav } from '@/components/app-nav'
 import { countAlbums, getLibraryStats } from '@/lib/albums'
+import { getCatalogSize } from '@/lib/catalog'
 import { requireSession } from '@/lib/auth'
-import { pickImage, getUserInfo } from '@/lib/lastfm'
+import { pickLargestImage, getUserInfo } from '@/lib/lastfm'
 import { countUnmatched } from '@/lib/album-match'
 import { getPreferences, DEFAULT_PREFERENCES } from '@/lib/preferences'
 import {
@@ -34,15 +35,19 @@ function formatDateTime(iso: string | null) {
 export default async function SettingsPage() {
   const session = await requireSession()
 
-  const [user, sync, preferences, stats, rockCount, unmatched, syncHistory] = await Promise.all([
-    getUserInfo(session).catch(() => null),
-    getSyncState(session.name).catch(() => null),
-    getPreferences(session.name).catch(() => DEFAULT_PREFERENCES),
-    getLibraryStats(session.name).catch(() => null),
-    countAlbums(session.name, { category: ROCK_CATEGORY }).catch(() => 0),
-    countUnmatched(session.name).catch(() => 0),
-    getSyncHistory(session.name, 8).catch(() => []),
-  ])
+  const [user, sync, preferences, stats, catalogSize, rockCount, unmatched, syncHistory] =
+    await Promise.all([
+      getUserInfo(session).catch(() => null),
+      getSyncState(session.name).catch(() => null),
+      getPreferences(session.name).catch(() => DEFAULT_PREFERENCES),
+      getLibraryStats(session.name).catch(() => null),
+      // The catalog is global: this is not a per-user number.
+      getCatalogSize(session.name).catch(() => 0),
+      // How many of the catalog's Rock albums this user has actually added.
+      countAlbums(session.name, { category: ROCK_CATEGORY }).catch(() => 0),
+      countUnmatched(session.name).catch(() => 0),
+      getSyncHistory(session.name, 8).catch(() => []),
+    ])
 
   const syncForm = syncNowAction.bind(null, {})
   const connected = Boolean(user)
@@ -57,7 +62,7 @@ export default async function SettingsPage() {
             Ustawienia
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Konto, synchronizacja i preferencje biblioteki.
+            Konto, synchronizacja, katalog SONORA i preferencje.
           </p>
         </header>
 
@@ -68,10 +73,10 @@ export default async function SettingsPage() {
           </h2>
 
           <div className="mt-4 flex flex-wrap items-center gap-5">
-            {user && pickImage(user.image, 'extralarge') ? (
+            {user && pickLargestImage(user.image) ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={pickImage(user.image, 'extralarge')}
+                src={pickLargestImage(user.image) as string}
                 alt={session.name}
                 className="size-16 rounded-full border border-border object-cover"
               />
@@ -184,12 +189,13 @@ export default async function SettingsPage() {
         <section className="mt-6 rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
           <h2 className="font-display flex items-center gap-2 text-lg font-semibold tracking-tight">
             <Dices className="size-4 text-primary" />
-            Katalog ruletki
+            Katalog SONORA
           </h2>
           <div className="mt-4">
             <CataloguePanel
               category={ROCK_CATEGORY}
-              size={ROCK_CATALOGUE_SIZE}
+              // The shared pool, not the user's library.
+              size={catalogSize || ROCK_CATALOGUE_SIZE}
               inLibrary={rockCount}
               genreCount={ROCK_GENRE_COUNT}
             />

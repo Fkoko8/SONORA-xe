@@ -8,8 +8,23 @@ const PENDING_COOKIE_NAME = 'scrobble_pending'
 const MAX_AGE = 60 * 60 * 24 * 365
 const PENDING_MAX_AGE = 60 * 60
 
+/**
+ * The key that signs session cookies.
+ *
+ * In development a fixed fallback keeps `next dev` usable with no setup. In
+ * production that same fallback would be a hardcoded secret everyone has, which
+ * would let anyone mint a session cookie for any Last.fm user, so a missing
+ * SESSION_SECRET is a hard failure instead.
+ */
 function signingSecret() {
-  return process.env.SESSION_SECRET ?? 'scrobble-dev-secret-change-me'
+  const secret = process.env.SESSION_SECRET
+  if (secret) return secret
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'SESSION_SECRET is not set — session cookies cannot be signed safely. Add it in Settings → Environment.',
+    )
+  }
+  return 'scrobble-dev-secret-change-me'
 }
 
 function sign(payload: string) {

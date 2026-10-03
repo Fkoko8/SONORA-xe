@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Disc3,
   Heart,
-  Library,
   Music4,
   Radio,
   ShieldCheck,
@@ -11,9 +10,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 
-import { AlbumCover } from '@/components/albums/album-cover'
 import { getAccount, optionalSession } from '@/lib/auth'
-import { listAlbums, STATUS_LABELS, type Album } from '@/lib/albums'
 import { getLastfmHomeStats, type LastfmHomeStats } from '@/lib/lastfm-stats'
 
 const features = [
@@ -78,9 +75,9 @@ function formatCount(value: number) {
 }
 
 /**
- * Every number in this panel comes off the Last.fm API. It is rendered before
- * any library query and shares nothing with the album tables, so the two can
- * never be confused for one another.
+ * Every number in this panel comes off the Last.fm API. The homepage is about
+ * listening, not about SONORA's own library: no album counts, no ratings, no
+ * catalog size. Those live on /library and /catalog where they belong.
  */
 function LastfmPanel({ stats }: { stats: LastfmHomeStats }) {
   const tiles = [
@@ -127,23 +124,45 @@ function LastfmPanel({ stats }: { stats: LastfmHomeStats }) {
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         {(
           [
-            { label: 'Top artyści', items: stats.topArtists },
-            { label: 'Top albumy', items: stats.topAlbums },
-            { label: 'Top utwory', items: stats.topTracks },
+            { label: 'Top artyści', items: stats.topArtists, withCover: true },
+            { label: 'Top albumy', items: stats.topAlbums, withCover: true },
+            { label: 'Top utwory', items: stats.topTracks, withCover: false },
           ] as const
         ).map((column) => (
           <div key={column.label} className="rounded-2xl border border-border/70 bg-card/40 p-5">
             <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">
               {column.label}
             </p>
-            <ul className="mt-3 space-y-1.5">
+            <ul className="mt-3 space-y-2">
               {column.items.slice(0, 5).map((item) => (
-                <li key={`${column.label}-${item.name}`} className="flex items-baseline gap-2">
-                  <span className="truncate text-sm">{item.name}</span>
-                  {item.artist ? (
-                    <span className="truncate text-xs text-muted-foreground">{item.artist}</span>
+                <li key={`${column.label}-${item.name}`} className="flex items-center gap-2.5">
+                  {'withCover' in column && column.withCover ? (
+                    // Real artwork straight from Last.fm. The placeholder shows
+                    // only when the artist genuinely has no image — nothing is
+                    // ever substituted or invented.
+                    <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted ring-1 ring-border/60">
+                      {item.image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.image}
+                          alt={item.name}
+                          loading="lazy"
+                          className="size-full object-cover"
+                        />
+                      ) : (
+                        <Music4 className="size-4 text-muted-foreground" />
+                      )}
+                    </span>
                   ) : null}
-                  <span className="ml-auto shrink-0 text-xs text-primary">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{item.name}</span>
+                    {item.artist ? (
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {item.artist}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="shrink-0 text-xs text-primary">
                     {formatCount(item.playcount)}
                   </span>
                 </li>
@@ -170,6 +189,19 @@ function LastfmPanel({ stats }: { stats: LastfmHomeStats }) {
         <ul className="mt-3 divide-y divide-border/60">
           {stats.recent.slice(0, 5).map((track, index) => (
             <li key={`${track.name}-${index}`} className="flex items-center gap-3 py-2">
+              <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted ring-1 ring-border/60">
+                {track.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={track.image}
+                    alt={track.name}
+                    loading="lazy"
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <Music4 className="size-3.5 text-muted-foreground" />
+                )}
+              </span>
               <span className="min-w-0 flex-1 truncate text-sm">{track.name}</span>
               <span className="shrink-0 truncate text-xs text-muted-foreground">{track.artist}</span>
               <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">
@@ -183,98 +215,6 @@ function LastfmPanel({ stats }: { stats: LastfmHomeStats }) {
   )
 }
 
-function AlbumLine({ album }: { album: Album }) {
-  return (
-    <li className="flex items-center gap-3">
-      <Link href={`/library/${album.id}`} className="shrink-0">
-        <AlbumCover src={album.cover_url} alt={album.title} className="size-10 rounded-lg" />
-      </Link>
-      <div className="min-w-0 flex-1">
-        <Link
-          href={`/library/${album.id}`}
-          className="block truncate text-sm hover:underline"
-        >
-          {album.title}
-        </Link>
-        <p className="truncate text-xs text-muted-foreground">{album.artist}</p>
-      </div>
-      <span className="shrink-0 text-xs text-muted-foreground">{STATUS_LABELS[album.status]}</span>
-    </li>
-  )
-}
-
-/**
- * SONORA's own library. Deliberately a separate section with its own heading:
- * these albums exist only here and never feed the Last.fm numbers above.
- */
-function LibraryHighlights({
-  recentlyAdded,
-  mostPlayed,
-  username,
-}: {
-  recentlyAdded: Album[]
-  mostPlayed: Album[]
-  username: string
-}) {
-  return (
-    <section className="mt-10">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-display flex items-center gap-2 text-2xl font-semibold tracking-tight">
-          <Library className="size-5 text-primary" />
-          Twoja biblioteka SONORA
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Osobna funkcja — te albumy nie wpływają na statystyki Last.fm.
-        </p>
-      </div>
-
-      <div className="mt-5 grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-border/70 bg-card/40 p-5">
-          <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">
-            Ostatnio dodane
-          </p>
-          {recentlyAdded.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              Biblioteka jest jeszcze pusta.{' '}
-              <Link href="/settings" className="text-primary hover:underline">
-                Dodaj katalog
-              </Link>{' '}
-              albo szukaj albumów w bibliotece.
-            </p>
-          ) : (
-            <ul className="mt-3 space-y-2.5">
-              {recentlyAdded.map((album) => (
-                <AlbumLine key={album.id} album={album} />
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="rounded-2xl border border-border/70 bg-card/40 p-5">
-          <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">
-            Najczęściej słuchane
-          </p>
-          {mostPlayed.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              Brak odtworzeń w bibliotece. Uruchom synchronizację na pulpicie.
-            </p>
-          ) : (
-            <ul className="mt-3 space-y-2.5">
-              {mostPlayed.map((album) => (
-                <AlbumLine key={album.id} album={album} />
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
-      <p className="mt-3 text-xs text-muted-foreground">
-        Źródło: baza SONORA dla @{username}. Dane Last.fm są zliczane niezależnie, prosto z API.
-      </p>
-    </section>
-  )
-}
-
 export default async function HomePage() {
   // The landing page has to survive a database it cannot reach: an unset or
   // unreachable DATABASE_URL must degrade to the signed-out view, never to a
@@ -284,13 +224,9 @@ export default async function HomePage() {
     optionalSession().catch(() => null),
   ])
 
-  // Two independent sources, deliberately not merged: the first is Last.fm and
-  // nothing else, the second is SONORA's own library.
-  const [lastfm, recentlyAdded, mostPlayed] = await Promise.all([
-    session ? getLastfmHomeStats(session).catch(() => null) : Promise.resolve(null),
-    session ? listAlbums(session.name, { sort: 'recent', limit: 6 }).catch(() => []) : Promise.resolve([]),
-    session ? listAlbums(session.name, { sort: 'plays', limit: 6 }).catch(() => []) : Promise.resolve([]),
-  ])
+  // One source only: Last.fm. The homepage deliberately queries no SONORA
+  // table, so nothing here can be confused with library or catalog data.
+  const lastfm = session ? await getLastfmHomeStats(session).catch(() => null) : null
 
   const ctaHref = account ? '/dashboard' : '/login'
   const ctaLabel = account ? 'Otwórz pulpit' : 'Zaloguj się lub załóż konto'
@@ -411,14 +347,7 @@ export default async function HomePage() {
           </div>
         )}
 
-        {session ? (
-          <LibraryHighlights
-            recentlyAdded={recentlyAdded}
-            mostPlayed={mostPlayed}
-            username={session.name}
-          />
-        ) : null}
-      </section>
+        </section>
 
       <section
         id="mozliwosci"

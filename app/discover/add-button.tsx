@@ -3,23 +3,35 @@
 import { useActionState } from 'react'
 import { Check, LoaderCircle, Plus } from 'lucide-react'
 
-import { addAlbumAction, type LibraryState } from '@/app/library/actions'
+import { addToLibraryAction, type LibraryState } from '@/app/library/actions'
 
 const initial: LibraryState = {}
 
-/** Adds a discovered album without leaving the Discover page. */
+/**
+ * Adds a catalog album to My Library without leaving Discover.
+ *
+ * The button takes a catalog `id`, never an artist and title typed by hand:
+ * the album has to exist in the SONORA catalog first, so a discovery result
+ * that is not in the pool is refused instead of creating a duplicate record.
+ */
 export function DiscoverAddButton({
-  title,
-  artist,
-  coverUrl,
-  mbid,
+  albumId,
+  inLibrary,
 }: {
-  title: string
-  artist: string
-  coverUrl?: string | null
-  mbid?: string | null
+  albumId: string
+  /** Known upfront from the catalog query, so no round trip is needed. */
+  inLibrary?: boolean
 }) {
-  const [state, formAction, pending] = useActionState(addAlbumAction, initial)
+  const [state, formAction, pending] = useActionState(addToLibraryAction, initial)
+
+  if (inLibrary) {
+    return (
+      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+        <Check className="size-3 text-primary" />
+        W bibliotece
+      </p>
+    )
+  }
 
   if (state.message) {
     return (
@@ -32,10 +44,7 @@ export function DiscoverAddButton({
 
   return (
     <form action={formAction} className="space-y-1">
-      <input type="hidden" name="title" value={title} />
-      <input type="hidden" name="artist" value={artist} />
-      <input type="hidden" name="coverUrl" value={coverUrl ?? ''} />
-      <input type="hidden" name="mbid" value={mbid ?? ''} />
+      <input type="hidden" name="id" value={albumId} />
       <input type="hidden" name="status" value="want_to_listen" />
       <button
         type="submit"

@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { ALBUM_STATUSES, createAlbum, listAlbums, type AlbumStatus } from '@/lib/albums'
+import { ALBUM_STATUSES, addToLibrary, libraryAlbumIndex, updateAlbum, type AlbumStatus } from '@/lib/albums'
+import { findCatalogByArtistTitle, findCatalogByMbid } from '@/lib/catalog'
 import { addAlbumToCollection, createCollection, listCollections } from '@/lib/collections'
 import { csvToObjects } from '@/lib/csv'
 import { requireSession } from '@/lib/auth'
@@ -16,7 +17,8 @@ import {
   type RouletteScope,
 } from '@/lib/preferences'
 import { resolveCredentials } from '@/lib/app-settings'
-import { seedRockCatalogue } from '@/lib/rock-catalogue'
+import { requireAccount } from '@/lib/auth'
+import { seedCatalogue } from '@/lib/rock-catalogue'
 import { MATCH_BATCH_SIZE, matchAlbumsWithLastfm } from '@/lib/album-match'
 export type SettingsState = { error?: string; message?: string }
 
@@ -99,36 +101,41 @@ export async function resetPreferencesAction(): Promise<void> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Roulette catalogue                                                  */
+/* Catalogue                                                           */
 /* ------------------------------------------------------------------ */
 
 /**
- * Fills the library with the bundled catalogue. It is applied to the signed-in
- * Last.fm identity only — album rows are private, so this never touches another
- * account — and re-running it is safe.
+ * Seeds the global SONORA catalog from the bundled album list.
+ *
+ * This writes catalog rows, so it runs as the database owner rather than as
+ * the signed-in user — the app role has SELECT only on `albums`. It is
+ * idempotent: re-running refreshes the category and genre of known albums and
+ * adds only genuinely new ones. The catalog is shared, so this is an operator
+ * action, not something the user does for their own library.
  */
 export async function seedCatalogueAction(
   _prev: SettingsState,
   _formData: FormData,
 ): Promise<SettingsState> {
-  const session = await requireSession()
+  await requireAccount()
 
   try {
-    const { added, existing } = await seedRockCatalogue(session.name)
+    const { added, existing, category } = await seedCatalogue()
+
     revalidatePath('/settings')
-    revalidatePath('/library')
+    revalidatePath('/catalog')
     revalidatePath('/roulette')
-    revalidatePath('/dashboard')
+    revalidatePath('/discover')
 
     return {
       message:
         added > 0
-          ? `Dodano ${added} albumów do puli „Rock”${existing > 0 ? ` (${existing} było już w bibliotece)` : ''}.`
-          : `Katalog był już w bibliotece — ${existing} albumów bez zmian.`,
+          ? `Katalog „${category}”${existing > 0 ? ` zaktualizowany — ${added} nowych, ${existing} istniejących` : ` — dodano ${added} albumów`}.`
+          : `Katalog „${category}” był już kompletny — ${existing} albumów bez zmian.`,
     }
   } catch (error) {
     return {
-      error: error instanceof Error ? error.message : 'Nie udało się dodać katalogu.',
+      error: error instanceof Error ? error.message : 'Nie udało się zasiać katalogu.',
     }
   }
 }
@@ -147,6 +154,8 @@ const importSchema = z.object({
         category: z.string().max(120).nullable().optional(),
         genre: z.string().max(120).nullable().optional(),
         cover_url: z.string().max(1000).nullable().optional(),
+        // Present in our own exports; used to match a catalog album exactly.
+        mbid: z.string().max(64).nullable().optional(),
         status: z.enum(ALBUM_STATUSES).optional(),
         rating: z.number().min(1).max(10).nullable().optional(),
         rank_position: z.number().int().min(1).nullable().optional(),
@@ -177,13 +186,15 @@ const importSchema = z.object({
     .optional(),
 })
 
-type ImportAlbum = z.infer<typeof importSchema>['albums'][number]
+type ImportAlbum = ImportRow
+
+type ImportRow = z.infer<typeof importSchema>['albums'][number]
 
 /**
  * CSV rows arrive as strings; this normalizes them into the same shape the
  * JSON schema validates, so both formats share one merge path.
  */
-function csvToAlbums(text: string): ImportAlbum[] {
+function csvToAlbums(text: string): ImportRow[] {
   const rows = csvToObjects(text)
   if (rows.length === 0) {
     throw new Error('Plik CSV nie ma wiersza nagłówków albo jest pusty.')
@@ -239,6 +250,9 @@ function csvToAlbums(text: string): ImportAlbum[] {
       category: row.category || null,
       genre: row.genre || null,
       cover_url: row.cover_url || null,
+      // Kept for the MBID-first match; the catalog's own metadata is never
+      // written from an import file.
+      mbid: row.mbid || null,
       status: (row.status as AlbumStatus | undefined) || undefined,
       rating: Number.isFinite(rating) ? rating : null,
       rank_position: Number.isFinite(rank) ? rank : null,
@@ -289,42 +303,84 @@ export async function importDataAction(
     }
   }
 
-  // Merge by design: existing albums are left untouched, so an import can never
-  // silently overwrite ratings or reviews the user wrote by hand.
-  const existing = await listAlbums(session.name, { limit: 200, sort: 'recent' })
-  const known = new Map(
-    existing.map((album) => [`${album.artist.toLowerCase()}::${album.title.toLowerCase()}`, album.id]),
+  /*
+   * Import creates no albums. Every row is matched against the SONORA catalog
+   * by MusicBrainz id first and artist+title second; only a catalog hit can be
+   * added to My Library. Anything else is reported as "not in the catalog" so
+   * the user knows the pool has to grow before that album can be owned —
+   * silently inventing a duplicate of a shared record is exactly what this
+   * split exists to prevent.
+   *
+   * The duplicate check reads the *whole* library, not one page of it: a
+   * truncated read made everything past the first page look new.
+   */
+  const owned = new Map<string, string>(
+    (await libraryAlbumIndex(session.name)).map((entry) => [entry.key, entry.id]),
   )
 
-  let imported = 0
-  let skipped = 0
+  let added = 0
+  let matched = 0
+  let restored = 0
+  let duplicates = 0
+  let notInCatalog = 0
+  let failed = 0
+  const missing: string[] = []
+  const problems: string[] = []
 
   for (const album of parsed.data.albums) {
     const key = `${album.artist.toLowerCase()}::${album.title.toLowerCase()}`
-    if (known.has(key)) {
-      skipped += 1
+    if (owned.has(key)) {
+      duplicates += 1
       continue
     }
 
-    try {
-      const created = await createAlbum(session.name, {
-        title: album.title,
-        artist: album.artist,
-        year: album.year ?? null,
-        category: album.category ?? null,
-        genre: album.genre ?? null,
-        cover_url: album.cover_url ?? null,
-        status: album.status ?? 'want_to_listen',
-        rating: album.rating ?? null,
-        rank_position: album.rank_position ?? null,
-        is_favorite: album.is_favorite ?? false,
-        review: album.review ?? null,
-        notes: album.notes ?? null,
-      })
-      if (created) known.set(key, created.id)
-      imported += 1
-    } catch {
-      skipped += 1
+    const catalogAlbum = album.mbid
+      ? await findCatalogByMbid(session.name, album.mbid).catch(() => null)
+      : null
+    const match =
+      catalogAlbum ??
+      (await findCatalogByArtistTitle(session.name, album.artist, album.title).catch(() => null))
+
+    if (!match) {
+      notInCatalog += 1
+      if (missing.length < 5) missing.push(`${album.artist} — ${album.title}`)
+      continue
+    }
+
+    matched += 1
+
+    const membership = await addToLibrary(
+      session.name,
+      match.id,
+      album.status ?? 'want_to_listen',
+    ).catch(() => null)
+
+    if (!membership) {
+      failed += 1
+      continue
+    }
+
+    owned.set(key, match.id)
+    added += 1
+
+    /*
+     * Export → import has to be a round trip, so the user's own fields are
+     * restored onto the membership row. They are written to `library_albums`,
+     * never to the catalog album: a rating belongs to a person, and importing
+     * one must not touch shared metadata.
+     */
+    const userPatch: Parameters<typeof updateAlbum>[2] = {
+      rating: album.rating ?? null,
+      is_favorite: album.is_favorite ?? false,
+      review: album.review ?? null,
+      notes: album.notes ?? null,
+    }
+    if (album.rank_position) userPatch.rank_position = album.rank_position
+
+    const withData = await updateAlbum(session.name, match.id, userPatch).catch(() => null)
+    if (withData) restored += 1
+    else if (problems.length < 3) {
+      problems.push(`${album.artist} — ${album.title} (dodano, ale dane nie odtworzyły się)`)
     }
   }
 
@@ -346,7 +402,7 @@ export async function importDataAction(
       }
 
       for (const entry of collection.albums ?? []) {
-        const albumId = known.get(`${entry.artist.toLowerCase()}::${entry.title.toLowerCase()}`)
+        const albumId = owned.get(`${entry.artist.toLowerCase()}::${entry.title.toLowerCase()}`)
         if (albumId) {
           await addAlbumToCollection(session.name, collectionId, albumId).catch(() => {})
         }
@@ -357,11 +413,34 @@ export async function importDataAction(
   revalidatePath('/settings')
   revalidatePath('/library')
   revalidatePath('/dashboard')
+  revalidatePath('/collections')
+  revalidatePath('/rankings')
+  revalidatePath('/statistics')
 
-  const parts = [`Zaimportowano ${imported} albumów, pominięto ${skipped} (duplikaty lub błędy)`]
-  if (collectionsImported > 0) parts.push(`${collectionsImported} kolekcji`)
+  /*
+   * The report always names every bucket, so "dodano 12" is never confused
+   * with "przetworzono 12". A row is only ever *skipped* for a stated reason.
+   */
+  const parts = [
+    `wierszy ${parsed.data.albums.length}`,
+    `dopasowanych do katalogu ${matched}`,
+    `dodano ${added}`,
+    `już w bibliotece ${duplicates}`,
+    `spóza katalogu SONORA ${notInCatalog}`,
+    `błędy ${failed}`,
+  ]
+  if (collectionsImported > 0) parts.push(`kolekcje ${collectionsImported}`)
+  if (restored > 0) parts.push(`odtworzono oceny/notatki ${restored}`)
 
-  return { message: `${parts.join(', ')}.` }
+  let message = `Import: ${parts.join(' · ')}.`
+  if (missing.length > 0) {
+    message += ` Nie ma ich w katalogu, więc nie zostały dodane: ${missing.join('; ')}.`
+  }
+  if (problems.length > 0) {
+    message += ` UWAGA: ${problems.join('; ')}.`
+    return { message, error: 'Część albumów dodano bez odtworzenia wszystkich pól.' }
+  }
+  return { message }
 }
 
 /**

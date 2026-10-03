@@ -6,14 +6,68 @@
  *
  *   node scripts/migrate.mjs
  */
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
 import { neon } from '@neondatabase/serverless'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const sqlFile = readFileSync(join(here, '..', 'db', 'schema.sql'), 'utf8')
+const root = join(here, '..')
+
+/**
+ * Loads .env into process.env without overwriting anything already exported,
+ * so an explicit `DATABASE_URL=… node scripts/migrate.mjs` still wins. Next.js
+ * loads this file for the app itself; a bare `node` process does not.
+ */
+function loadEnv() {
+  const file = join(root, '.env')
+  if (!existsSync(file)) return
+
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+
+    const eq = trimmed.indexOf('=')
+    if (eq === -1) continue
+
+    const key = trimmed.slice(0, eq).trim()
+    let value = trimmed.slice(eq + 1).trim()
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+
+    process.env[key] ??= value
+  }
+}
+
+loadEnv()
+
+/**
+ * The migration order matters: 002 rewrites `albums` into the catalog and moves
+ * user data out, and schema.sql then re-applies grants and RLS policies for the
+ * new shape. Running schema.sql first would just create empty new tables and
+ * leave the old columns in place.
+ *
+ * Files under db/migrations are one-shot and are recorded in
+ * `schema_migrations`, so re-running the script does not replay a data migration
+ * against a database it already reshaped. `schema.sql` is idempotent by design
+ * (every statement is `if not exists` / `create or replace`) and therefore runs
+ * every time — that is how grants and policies stay in sync with the file.
+ */
+const MIGRATIONS = existsSync(join(root, 'db', 'migrations'))
+  ? readdirSync(join(root, 'db', 'migrations'))
+      .filter((name) => name.endsWith('.sql'))
+      .sort()
+  : []
+
+const TRACKING_TABLE = `create table if not exists public.schema_migrations (
+  name text primary key,
+  applied_at timestamptz not null default now()
+)`
 
 /**
  * Splits a SQL script on statement boundaries while leaving dollar-quoted
@@ -89,10 +143,46 @@ if (!url) {
 }
 
 const client = neon(url)
-const statements = splitStatements(sqlFile)
+
+await client.query(TRACKING_TABLE)
+
+// The HTTP driver returns rows either as an array of objects or wrapped in
+// `{ rows }` depending on version, so both shapes are accepted here.
+const result = await client.query('select name from public.schema_migrations')
+const appliedRows = Array.isArray(result) ? result : (result?.rows ?? [])
+const appliedMigrations = new Set(appliedRows.map((row) => row.name))
 
 let applied = 0
-for (const statement of statements) {
+for (const name of MIGRATIONS) {
+  if (appliedMigrations.has(name)) {
+    console.log(`\ndb/migrations/${name}\n  -- already applied, skipped`)
+    continue
+  }
+
+  const file = join(root, 'db', 'migrations', name)
+  console.log(`\ndb/migrations/${name}`)
+
+  for (const statement of splitStatements(readFileSync(file, 'utf8'))) {
+    const label = statement.split('\n')[0].slice(0, 72)
+    try {
+      await client.query(statement)
+      applied += 1
+      console.log(`  ok  ${label}`)
+    } catch (error) {
+      console.error(`FAIL  ${label}`)
+      console.error(`      ${error.message}`)
+      process.exit(1)
+    }
+  }
+
+  // Recorded only after every statement succeeded, so a failed run is retried
+  // in full instead of being silently treated as done.
+  await client.query('insert into public.schema_migrations (name) values ($1)', [name])
+  console.log(`  -- recorded in schema_migrations`)
+}
+
+console.log('\ndb/schema.sql')
+for (const statement of splitStatements(readFileSync(join(root, 'db', 'schema.sql'), 'utf8'))) {
   const label = statement.split('\n')[0].slice(0, 72)
   try {
     await client.query(statement)

@@ -9,7 +9,7 @@ import {
 } from '@/app/collections/collections-client'
 import { AppNav } from '@/components/app-nav'
 import { AlbumCover } from '@/components/albums/album-cover'
-import { listAlbums, STATUS_LABELS } from '@/lib/albums'
+import { listAllAlbums, STATUS_LABELS } from '@/lib/albums'
 import { getCollection, getCollectionItems, listCollections } from '@/lib/collections'
 import { requireSession } from '@/lib/auth'
 
@@ -28,7 +28,9 @@ export default async function CollectionsPage({
 
   const [items, library] = await Promise.all([
     active ? getCollectionItems(session.name, active.id).catch(() => []) : Promise.resolve([]),
-    active ? listAlbums(session.name, { sort: 'title', limit: 200 }) : Promise.resolve([]),
+    // Every library album, not one page: the picker used to be unable to offer
+    // anything past the first 200 albums.
+    active ? listAllAlbums(session.name, { sort: 'artist' }) : Promise.resolve([]),
   ])
 
   const itemsNotInCollection = active
@@ -137,7 +139,9 @@ export default async function CollectionsPage({
                       <p className="truncate text-xs text-muted-foreground">
                         {item.album.artist}
                         {item.album.year ? ` · ${item.album.year}` : ''} ·{' '}
-                        {STATUS_LABELS[item.album.status]}
+                        {item.inLibrary
+                          ? STATUS_LABELS[item.album.status]
+                          : 'poza biblioteką'}
                       </p>
                     </div>
                     <ItemControls itemId={item.itemId} index={index} total={items.length} />

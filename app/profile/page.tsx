@@ -20,7 +20,7 @@ import { MIN_PASSWORD_LENGTH, getLastfmLink, getLastfmLinkState } from '@/lib/ac
 import { getStoredCredentials, resolveCredentials } from '@/lib/app-settings'
 import { removeLastfmLinkAction } from '@/app/connect/actions'
 import { requireAccount, requireSession } from '@/lib/auth'
-import { getUserInfo, pickImage } from '@/lib/lastfm'
+import { getUserInfo, pickLargestImage } from '@/lib/lastfm'
 import { getSyncState } from '@/lib/scrobbles'
 
 export const dynamic = 'force-dynamic'
@@ -48,7 +48,7 @@ export default async function ProfilePage() {
     getLastfmLinkState(account.id).catch(() => ({ state: 'none' }) as const),
   ])
 
-  const avatar = user ? pickImage(user.image, 'extralarge') : null
+  const avatar = user ? pickLargestImage(user.image) : null
   const registered = user?.registered?.unixtime
     ? new Date(Number(user.registered.unixtime) * 1000).getFullYear()
     : null

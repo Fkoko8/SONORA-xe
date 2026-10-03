@@ -1,35 +1,57 @@
 /**
- * Seeds the SONORA roulette catalogue.
+ * Seeds the SONORA CATALOG with the bundled roulette album list.
  *
- * Every record lands in one draw category ("Rock"). `genre` stays a purely
- * descriptive tag — it is stored, displayed and browsable in the library, but
- * it never becomes a roulette pool of its own.
+ * The catalog is global and shared: it is written through the owner connection,
+ * because the app role only gets SELECT on `albums`. Every record lands in one
+ * draw category ("Rock"). `genre` stays a purely descriptive tag — stored and
+ * displayed, but never a roulette pool of its own.
  *
- *   node scripts/seed-roulette.mjs --username <lastfm login>
- *   node scripts/seed-roulette.mjs --username <login> --covers
- *   node scripts/seed-roulette.mjs --username <login> --covers --limit 5
+ *   node scripts/seed-roulette.mjs
+ *   node scripts/seed-roulette.mjs --covers
+ *   node scripts/seed-roulette.mjs --covers --limit 5
  *
- * Albums belong to a Last.fm identity (the `albums.username` column is what
- * Row Level Security filters on), so the target login has to be known:
- *   1. `--username <login>`
- *   2. the login recorded in `app_settings.updated_by` when someone has
- *      already signed in through /connect
+ * This no longer needs a username: seeding the catalog is not a per-user act.
+ * Pass `--assign <lastfm login>` if the seeded albums should also be placed in
+ * that user's My Library — membership rows are created, never album copies.
  *
  * `--covers` additionally fills `cover_url` and `year` from Last.fm. Genre and
  * category are never overwritten by that lookup.
  */
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
 import { neon } from '@neondatabase/serverless'
 
 const here = dirname(fileURLToPath(import.meta.url))
+const root = join(here, '..')
+
+function loadEnv() {
+  const file = join(root, '.env')
+  if (!existsSync(file)) return
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const eq = trimmed.indexOf('=')
+    if (eq === -1) continue
+    const key = trimmed.slice(0, eq).trim()
+    let value = trimmed.slice(eq + 1).trim()
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+    process.env[key] ??= value
+  }
+}
+
+loadEnv()
 
 // Single source of truth, shared with lib/rock-catalogue.ts.
 const catalogue = JSON.parse(
-  readFileSync(join(here, '..', 'db', 'rock-catalogue.json'), 'utf8'),
+  readFileSync(join(root, 'db', 'rock-catalogue.json'), 'utf8'),
 )
 const CATEGORY = catalogue.category
 const CATALOGUE = catalogue.albums.map(({ artist, title, genre }) => [artist, title, genre])
@@ -42,6 +64,7 @@ const value = (name) => {
 }
 
 const WITH_COVERS = flag('--covers')
+const ASSIGN_TO = (value('--assign') ?? '').trim() || null
 const limitRaw = Number(value('--limit'))
 const LIMIT = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.floor(limitRaw) : null
 const CATALOGUE_COUNT = LIMIT === null ? CATALOGUE.length : Math.min(LIMIT, CATALOGUE.length)
@@ -53,24 +76,6 @@ if (!url) {
 }
 
 const db = neon(url)
-
-async function resolveUsername() {
-  const explicit = value('--username')
-  if (explicit) return explicit.trim()
-
-  const rows = await db.query(
-    `select updated_by from public.app_settings where id = 'lastfm' and updated_by is not null`,
-  )
-  const stored = rows[0]?.updated_by
-  if (stored) return String(stored)
-
-  console.error(
-    'Nie znam loginu Last.fm, do którego należą albumy.\n' +
-      '  Podaj go jawnie:  node scripts/seed-roulette.mjs --username <login>\n' +
-      '  Albumy są prywatne (RLS), więc nie da się zasiać ich "dla wszystkich".',
-  )
-  process.exit(1)
-}
 
 /* ------------------------------------------------------------------ */
 /* Last.fm cover art (optional)                                        */
@@ -144,20 +149,20 @@ async function withRetry(apiKey, artist, title) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Seed                                                                */
+/* Seed the catalog                                                    */
 /* ------------------------------------------------------------------ */
 
-const username = await resolveUsername()
 console.log(
-  `Katalog „${CATEGORY}” → ${CATALOGUE_COUNT} z ${CATALOGUE.length} albumów dla @${username}\n`,
+  `Katalog „${CATEGORY}” → ${CATALOGUE_COUNT} z ${CATALOGUE.length} albumów (wspólna pula)\n`,
 )
 
-// Upsert on the same unique index the app relies on, so re-running is safe and
-// a rating the user added by hand is never reset.
+// Upsert on the catalog's own (artist, title) index, so re-running is safe and
+// a rating or review a user added by hand is never touched: user data lives in
+// `library_albums`, which this statement does not write.
 const upsert = `
-  insert into public.albums (username, title, artist, category, genre, status, cover_url, year)
-  values ($1, $2, $3, $4, $5, 'want_to_listen', $6::text, $7::int)
-  on conflict (username, lower(artist), lower(title)) do update set
+  insert into public.albums (title, artist, category, genre, cover_url, year)
+  values ($1, $2, $3, $4, $5::text, $6::int)
+  on conflict (lower(artist), lower(title)) do update set
     category = excluded.category,
     genre = excluded.genre,
     -- A run without --covers passes NULLs, so it refreshes the description
@@ -189,25 +194,51 @@ for (const [index, [artist, title, genre]] of batch.entries()) {
     await sleep(350)
   }
 
-  await db.query(upsert, [username, title, artist, CATEGORY, genre, coverUrl, year])
+  await db.query(upsert, [title, artist, CATEGORY, genre, coverUrl, year])
 
   if ((index + 1) % 20 === 0 || index === batch.length - 1) {
     console.log(`  ${index + 1}/${batch.length}`)
   }
 }
 
-// Year is only known once the lookup above ran, so it is applied in a second
-// pass; without --covers the seeded rows simply have no year.
+/* ------------------------------------------------------------------ */
+/* Optional: place the seeded albums in one user's library             */
+/* ------------------------------------------------------------------ */
+
+if (ASSIGN_TO) {
+  // Membership only: the catalog rows already exist and are left as they are.
+  const [assigned] = await db.query(
+    `insert into public.library_albums (username, album_id)
+     select $1, a.id from public.albums a
+     where a.category = $2
+       and exists (select 1 from jsonb_to_recordset($3::jsonb) as e(artist text, title text)
+                   where lower(e.artist) = lower(a.artist) and lower(e.title) = lower(a.title))
+     on conflict (username, album_id) do nothing
+     returning album_id`,
+    [
+      ASSIGN_TO,
+      CATEGORY,
+      JSON.stringify(batch.map(([artist, title]) => ({ artist, title }))),
+    ],
+  )
+
+  console.log(`\nPrzypisano ${assigned.length} albumów do biblioteki @${ASSIGN_TO}.`)
+}
+
+/* ------------------------------------------------------------------ */
+/* Summary                                                            */
+/* ------------------------------------------------------------------ */
+
 const [summary] = await db.query(
   `select count(*)::int as albums,
           count(distinct genre)::int as genres,
           count(distinct category)::int as categories,
           count(cover_url)::int as covers
-   from public.albums where username = $1`,
-  [username],
+   from public.albums where category = $1`,
+  [CATEGORY],
 )
 
-console.log(`\nGotowe. Baza @${username}:`)
+console.log(`\nGotowe. Katalog „${CATEGORY}”:`)
 console.log(`  albumy     ${summary.albums}`)
 console.log(`  kategorie  ${summary.categories} (${CATEGORY})`)
 console.log(`  gatunki    ${summary.genres} (opisowe, nie tworzą pul)`)

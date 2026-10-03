@@ -4,8 +4,8 @@ import { useActionState, useState } from 'react'
 import { Check, Heart, LoaderCircle, Star, Trash2 } from 'lucide-react'
 
 import {
-  deleteAlbumAction,
   rateAlbumAction,
+  removeFromLibraryAction,
   setStatusAction,
   toggleFavoriteAction,
   type LibraryState,
@@ -45,7 +45,10 @@ export function AlbumQuickActions({
   const [rateState, rateForm, ratingPending] = useActionState(rateAlbumAction, initial)
   const [statusState, statusForm, statusPending] = useActionState(setStatusAction, initial)
   const [favState, favForm, favPending] = useActionState(toggleFavoriteAction, initial)
-  const [deleteState, deleteForm, deletePending] = useActionState(deleteAlbumAction, initial)
+  const [removeState, removeForm, removePending] = useActionState(
+    removeFromLibraryAction,
+    initial,
+  )
   const [confirming, setConfirming] = useState(false)
 
   const pending = ratingPending || statusPending || favPending
@@ -55,7 +58,7 @@ export function AlbumQuickActions({
       ? statusState
       : favState.error || favState.message
         ? favState
-        : deleteState
+        : removeState
 
   return (
     <div className="space-y-2">
@@ -66,6 +69,10 @@ export function AlbumQuickActions({
             <span className="sr-only">Ocena</span>
             <Star className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
+              // `key` follows the stored value: an uncontrolled input keeps its
+              // DOM state across a server revalidation, so without it the box
+              // would still show the rating the user just replaced.
+              key={`rating-${rating ?? 'none'}`}
               name="rating"
               type="number"
               min={1}
@@ -73,6 +80,7 @@ export function AlbumQuickActions({
               step={0.1}
               defaultValue={rating ?? ''}
               placeholder="—"
+              aria-label="Ocena od 1.0 do 10.0"
               className="h-8 w-20 rounded-lg border border-border bg-background/60 pl-7 pr-2 text-xs outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/40"
             />
           </label>
@@ -89,9 +97,11 @@ export function AlbumQuickActions({
           <label className="relative">
             <span className="sr-only">Status</span>
             <select
+              key={`status-${status}`}
               name="status"
               defaultValue={status}
               onChange={(event) => event.currentTarget.form?.requestSubmit()}
+              aria-label="Status albumu"
               className="h-8 rounded-lg border border-border bg-background/60 px-2 text-xs outline-none"
             >
               {ALBUM_STATUSES.map((value) => (
@@ -105,6 +115,8 @@ export function AlbumQuickActions({
 
         <form action={favForm}>
           <input type="hidden" name="id" value={id} />
+          {/* The desired *next* state, computed from what is stored right now —
+              the button therefore always says what it is about to do. */}
           <input type="hidden" name="favorite" value={favorite ? 'false' : 'true'} />
           <button
             type="submit"
@@ -121,12 +133,13 @@ export function AlbumQuickActions({
         </form>
 
         {confirming ? (
-          <form action={deleteForm} className="flex items-center gap-1">
+          <form action={removeForm} className="flex items-center gap-1">
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="confirm" value="yes" />
             <button
               type="submit"
-              disabled={deletePending}
+              disabled={removePending}
+              title="Usuń z biblioteki (katalog bez zmian)"
               className="h-8 rounded-lg bg-destructive/15 px-2 text-xs text-destructive transition hover:bg-destructive/25 disabled:opacity-50"
             >
               Usuń
@@ -143,7 +156,7 @@ export function AlbumQuickActions({
           <button
             type="button"
             onClick={() => setConfirming(true)}
-            title="Usuń album"
+            title="Usuń z biblioteki (katalog SONORA bez zmian)"
             className="flex size-8 items-center justify-center rounded-lg border border-border text-muted-foreground transition hover:border-destructive/50 hover:text-destructive"
           >
             <Trash2 className="size-3.5" />

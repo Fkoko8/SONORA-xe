@@ -1,6 +1,20 @@
 import catalogue from '@/db/rock-catalogue.json'
 
-import { asUserOne, q } from '@/lib/db'
+import { sql } from '@/lib/db'
+
+/**
+ * Seeds the global SONORA CATALOG from the bundled album list.
+ *
+ * The catalog is shared by everyone, so this deliberately bypasses the
+ * per-user helpers and writes through the owner connection: `sonora_app` has
+ * SELECT only on `albums`, which is what stops a user from inventing albums
+ * from inside the app. The bulk album importer discussed for later will write
+ * here too, through the same door.
+ *
+ * Re-running is safe. The conflict target is the catalog's own
+ * (artist, title) index, so an existing album keeps everything and only its
+ * category and genre are refreshed to match the catalogue.
+ */
 
 type CatalogueEntry = { artist: string; title: string; genre: string }
 
@@ -11,10 +25,14 @@ const { category: CATEGORY, albums: ALBUMS } = catalogue as unknown as {
 }
 
 /**
- * The single draw pool this catalogue belongs to. Genres stay descriptive —
- * they are stored and displayed, but the roulette never filters on them, so a
- * genre can never become a pool of its own.
+ * The draw pools the roulette knows about. Two for now — Rock and Rap — and
+ * the architecture does not change when a third arrives: `albums.category` is
+ * just a column, so a new pool is a data question, not a code one.
  */
+export const ROULETTE_CATEGORIES = [CATEGORY, 'Rap'] as const
+
+export type RouletteCategory = (typeof ROULETTE_CATEGORIES)[number]
+
 export const ROCK_CATEGORY = CATEGORY
 export const ROCK_CATALOGUE_SIZE = ALBUMS.length
 /** Distinct descriptive genres inside the catalogue — never draw pools. */
@@ -22,45 +40,36 @@ export const ROCK_GENRE_COUNT = new Set(ALBUMS.map((entry) => entry.genre)).size
 
 export type CatalogueResult = {
   added: number
-  /** Entries the library already contained. */
+  /** Entries the catalog already contained. */
   existing: number
+  category: string
 }
 
-/**
- * Upserts the catalogue for one identity. Album rows are private (RLS keys them
- * on the Last.fm username), so this always runs as the signed-in user and can
- * never touch another account's library.
- *
- * Re-running is safe: the conflict target is the same unique index the library
- * uses, so existing albums keep their rating, review and notes — only the
- * category and genre are refreshed to match the catalogue.
- */
-export async function seedRockCatalogue(username: string): Promise<CatalogueResult> {
-  const result = await asUserOne<{ added: number; existing: number }>(username, [
-    q(
-      `with seeded as (
-         insert into public.albums (username, title, artist, category, genre, status)
-         select $1, entry.title, entry.artist, $2, entry.genre, 'want_to_listen'
-         from jsonb_to_recordset($3::jsonb) as entry(title text, artist text, genre text)
-         on conflict (username, lower(artist), lower(title)) do update
-           set category = excluded.category,
-               genre = excluded.genre,
-               updated_at = now()
-         returning (xmax = 0) as inserted
-       )
-       select count(*) filter (where inserted)::int as added,
-              count(*) filter (where not inserted)::int as existing
-       from seeded`,
-      [
-        username,
-        CATEGORY,
-        JSON.stringify(ALBUMS.map(({ artist, title, genre }) => ({ artist, title, genre }))),
-      ],
-    ),
-  ])
+export async function seedCatalogue(): Promise<CatalogueResult> {
+  const [row] = await sql().query(
+    `with seeded as (
+       insert into public.albums (title, artist, category, genre)
+       select entry.title, entry.artist, $1, entry.genre
+       from jsonb_to_recordset($2::jsonb) as entry(title text, artist text, genre text)
+       on conflict (lower(artist), lower(title)) do update
+         set category = excluded.category,
+             genre = excluded.genre,
+             updated_at = now()
+       returning (xmax = 0) as inserted
+     )
+     select count(*) filter (where inserted)::int as added,
+            count(*) filter (where not inserted)::int as existing
+     from seeded`,
+    [
+      CATEGORY,
+      JSON.stringify(ALBUMS.map(({ artist, title, genre }) => ({ artist, title, genre }))),
+    ],
+  )
 
+  const result = (row as Record<string, unknown> | undefined) ?? {}
   return {
-    added: Number(result?.added ?? 0),
-    existing: Number(result?.existing ?? 0),
+    added: Number(result.added ?? 0),
+    existing: Number(result.existing ?? 0),
+    category: CATEGORY,
   }
 }

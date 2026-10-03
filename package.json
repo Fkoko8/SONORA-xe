@@ -9,6 +9,9 @@
     "start": "next start",
     "db:migrate": "node scripts/migrate.mjs",
     "db:verify-rls": "node scripts/verify-rls.mjs",
+    "db:check-migration": "node scripts/check-migration.mjs",
+    "test:flow": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-flow.mjs",
+    "test:functional": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs scripts/test-functional.mjs",
     "roulette:seed": "node scripts/seed-roulette.mjs",
     "match:lastfm": "node scripts/match-lastfm.mjs",
     "typecheck": "tsc -b --noEmit"

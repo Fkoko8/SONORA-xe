@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic'
 
 const EVENT_LABELS: Record<AlbumEvent['kind'], string> = {
   created: 'Dodano do biblioteki',
+  removed: 'Usunięto z biblioteki',
   rating: 'Ocena',
   status: 'Status',
   favorite: 'Ulubione',
@@ -57,9 +58,10 @@ export default async function JourneyPage() {
             Listening Journey
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Chronologiczna historia Twojej przygody z albumami: pierwsze i ostatnie
-            odsłuchanie, pierwsza ocena, zmiany statusów. Dane pochodzą z biblioteki SONORA
-            i scrobble&apos;i — nic nie jest sztucznie generowane.
+            Chronologiczna historia tego, co robiłeś w SONORA: co dodałeś do biblioteki,
+            co usunąłeś, kiedy wystawiłeś ocenę albo zmieniłeś status. To nie jest historia
+            odsłuchów — tą zajmuje się sekcja „ostatnie odsłuchy” obok. Nic nie jest
+            sztucznie generowane.
           </p>
         </header>
 
@@ -158,7 +160,9 @@ export default async function JourneyPage() {
                     </div>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       <span className="text-foreground">{EVENT_LABELS[event.kind]}</span>
-                      {event.kind !== 'created' ? (
+                      {event.kind === 'created' || event.kind === 'removed' ? (
+                        <> — {event.artist}</>
+                      ) : (
                         <>
                           {' '}
                           {formatValue(event.kind, event.oldValue)} →{' '}
@@ -166,8 +170,6 @@ export default async function JourneyPage() {
                             {formatValue(event.kind, event.newValue)}
                           </span>
                         </>
-                      ) : (
-                        <> — {event.artist}</>
                       )}
                     </p>
                   </li>

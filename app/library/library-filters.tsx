@@ -18,6 +18,8 @@ export type LibraryQuery = {
   yearTo?: string
   review?: string
   played?: string
+  page?: string
+  view?: string
 }
 
 const SORTS: Array<{ value: string; label: string }> = [
@@ -38,15 +40,21 @@ const SORTS: Array<{ value: string; label: string }> = [
 export function LibraryFilters({
   query,
   genres,
+  view,
 }: {
   query: LibraryQuery
   genres: Array<{ genre: string; count: number }>
+  /** Carried through so choosing new filters keeps the chosen density. */
+  view: string
 }) {
   return (
     <form
       method="get"
       className="rounded-2xl border border-border/70 bg-card/50 p-4 backdrop-blur"
     >
+      {/* No `page` field on purpose: applying filters starts from page one. */}
+      <input type="hidden" name="view" value={view} />
+
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-[200px] flex-1 space-y-1.5">
           <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">

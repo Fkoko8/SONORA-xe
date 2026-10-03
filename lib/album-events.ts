@@ -4,9 +4,14 @@ import { asUser, q } from '@/lib/db'
  * Append-only history of the user's own decisions about an album. Last.fm data
  * never writes here — this table exists so the journey page can show *when*
  * a rating, status or favourite changed instead of guessing from updated_at.
+ *
+ * `created` is "added to My Library" and `removed` is "dropped from My
+ * Library". Both are journey-worthy: the album row stays in the SONORA catalog
+ * either way, so the event keeps a valid album_id for good.
  */
 export const ALBUM_EVENT_KINDS = [
   'created',
+  'removed',
   'rating',
   'status',
   'favorite',
@@ -66,6 +71,12 @@ const EVENT_COLUMNS = `
   e.id, e.album_id, e.kind, e.old_value, e.new_value, e.created_at,
   a.title, a.artist, a.cover_url
 `
+
+/**
+ * Event joins read the catalog for the album's own facts only. The event table
+ * is already per-user (it has a `username`), so nothing here needs the
+ * membership row.
+ */
 
 function mapEvent(row: Record<string, unknown>): AlbumEvent {
   return {
@@ -133,17 +144,18 @@ export type JourneyRow = {
 export async function getJourneyRows(username: string, limit = 60) {
   const [rows] = await asUser(username, [
     q(
-      `select a.id, a.title, a.artist, a.cover_url, a.status, a.rating, a.is_favorite,
-              a.created_at, a.last_played_at, a.played_count,
+      `select a.id, a.title, a.artist, a.cover_url, l.status, l.rating, l.is_favorite,
+              l.created_at, l.last_played_at, l.played_count,
               (select min(to_timestamp(s.uts)) from public.scrobbles s
                 where s.album_id = a.id) as first_played_at,
               (select min(e.created_at) from public.album_events e
                 where e.album_id = a.id and e.kind = 'rating') as first_rated_at
-       from public.albums a
-       where a.rating is not null
-          or a.played_count > 0
+       from public.library_albums l
+       join public.albums a on a.id = l.album_id
+       where l.rating is not null
+          or l.played_count > 0
           or exists (select 1 from public.album_events e where e.album_id = a.id)
-       order by coalesce(a.last_played_at, a.updated_at) desc
+       order by coalesce(l.last_played_at, l.updated_at) desc
        limit $1`,
       [limit],
     ),
@@ -173,11 +185,12 @@ export async function getRecentlyRated(username: string, limit = 6) {
   const [rows] = await asUser(username, [
     q(
       `select distinct on (a.id)
-              a.id, a.title, a.artist, a.cover_url, a.rating, a.year, a.status,
-              a.is_favorite, a.played_count, e.created_at as rated_at
+              a.id, a.title, a.artist, a.cover_url, l.rating, a.year, l.status,
+              l.is_favorite, l.played_count, e.created_at as rated_at
        from public.album_events e
+       join public.library_albums l on l.album_id = e.album_id
        join public.albums a on a.id = e.album_id
-       where e.kind = 'rating' and a.rating is not null
+       where e.kind = 'rating' and l.rating is not null
        order by a.id, e.created_at desc
        limit $1`,
       [limit],

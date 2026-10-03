@@ -20,7 +20,13 @@ import { SyncButton } from '@/app/dashboard/sync-button'
 import { AppNav } from '@/components/app-nav'
 import { AlbumCover } from '@/components/albums/album-cover'
 import { requireSession } from '@/lib/auth'
-import { lfArtistName, pickImage, type LfTrack } from '@/lib/lastfm'
+import {
+  lfArtistName,
+  pickLargestImage,
+  type LfAlbum,
+  type LfTrack,
+  type TopItem,
+} from '@/lib/lastfm'
 import { STATUS_LABELS, type Album } from '@/lib/albums'
 
 export const dynamic = 'force-dynamic'
@@ -149,10 +155,10 @@ export default async function DashboardPage() {
       <main className="mx-auto max-w-7xl px-6 py-8">
         <header className="flex flex-wrap items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            {user && pickImage(user.image, 'extralarge') ? (
+            {user && pickLargestImage(user.image) ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={pickImage(user.image, 'extralarge')}
+                src={pickLargestImage(user.image) as string}
                 alt={user.name}
                 className="size-14 rounded-full border border-border object-cover"
               />
@@ -184,11 +190,11 @@ export default async function DashboardPage() {
             </span>
             <SyncButton action={syncForm} />
             <Link
-              href="/library"
+              href="/discover?view=catalog"
               className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/85"
             >
               <Plus className="size-4" />
-              Dodaj album
+              Dodaj z katalogu
             </Link>
           </div>
         </header>
@@ -230,7 +236,8 @@ export default async function DashboardPage() {
               Statystyki Last.fm
             </h2>
             <p className="text-xs text-muted-foreground">
-              Liczone wyłącznie z API Last.fm — biblioteka nie ma na nie wpływu.
+              Liczone wyłącznie z API Last.fm — ani biblioteka, ani katalog SONORA nie mają
+              na nie wpływu.
             </p>
           </div>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
@@ -273,41 +280,42 @@ export default async function DashboardPage() {
           </div>
         </section>
 
-        <section className="mt-6">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-display flex items-center gap-2 text-lg font-semibold tracking-tight">
-              <Library className="size-4 text-primary" />
-              Twoja biblioteka SONORA
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Osobne dane — nie wchodzą w statystyki Last.fm.
-            </p>
-          </div>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            <StatTile
-              label="Albumy"
-              value={formatCount(stats?.totalAlbums ?? 0)}
-              hint="w bibliotece"
-              icon={Library}
-            />
-            <StatTile
-              label="Przesłuchane"
-              value={formatCount(stats?.listenedAlbums ?? 0)}
-              icon={Music4}
-            />
-            <StatTile label="Ocenione" value={formatCount(stats?.ratedAlbums ?? 0)} icon={Star} />
-            <StatTile
-              label="Średnia ocena"
-              value={stats?.averageRating ? stats.averageRating.toFixed(2) : '—'}
-              icon={BarChart3}
-            />
-            <StatTile
-              label="Wykonawcy"
-              value={formatCount(stats?.uniqueArtists ?? 0)}
-              icon={Music4}
-            />
-            <StatTile label="Gatunki" value={formatCount(stats?.genreCount ?? 0)} icon={BarChart3} />
-          </div>
+        {/*
+          The library is a SONORA-side fact, not a listening statistic, so it
+          stays one compact strip with a link to /library instead of a second
+          wall of tiles competing with the Last.fm dashboard above it.
+        */}
+        <section className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card/40 px-5 py-4">
+          <h2 className="font-display flex items-center gap-2 text-sm font-semibold tracking-tight">
+            <Library className="size-4 text-primary" />
+            Twoja biblioteka SONORA
+          </h2>
+
+          <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+            {[
+              { label: 'albumów', value: formatCount(stats?.totalAlbums ?? 0) },
+              { label: 'przesłuchanych', value: formatCount(stats?.listenedAlbums ?? 0) },
+              { label: 'ocenionych', value: formatCount(stats?.ratedAlbums ?? 0) },
+              {
+                label: 'średnia ocena',
+                value: stats?.averageRating ? stats.averageRating.toFixed(2) : '—',
+              },
+              { label: 'wykonawców', value: formatCount(stats?.uniqueArtists ?? 0) },
+            ].map((entry) => (
+              <div key={entry.label} className="flex items-baseline gap-1.5">
+                <dt className="text-xs text-muted-foreground">{entry.label}</dt>
+                <dd className="font-display font-semibold">{entry.value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <Link
+            href="/library"
+            className="inline-flex items-center gap-1 text-sm text-primary transition hover:underline"
+          >
+            Otwórz bibliotekę
+            <ArrowUpRight className="size-3.5" />
+          </Link>
         </section>
 
         <section className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/30 bg-primary/8 p-5">
@@ -316,8 +324,8 @@ export default async function DashboardPage() {
             <div>
               <p className="font-display text-lg font-semibold tracking-tight">Album Roulette</p>
               <p className="text-sm text-muted-foreground">
-                Nie wiesz, czego posłuchać? Wylosuj album z {formatCount(stats?.totalAlbums ?? 0)}{' '}
-                w bibliotece.
+                Nie wiesz, czego posłuchać? Wylosuj album z katalogu SONORA — także taki,
+                którego jeszcze nie masz w bibliotece.
               </p>
             </div>
           </div>
@@ -345,8 +353,8 @@ export default async function DashboardPage() {
             {recentlyAdded.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">
                 Jeszcze nic tu nie ma.{' '}
-                <Link href="/library" className="text-primary hover:underline">
-                  Dodaj pierwszy album
+                <Link href="/discover?view=catalog" className="text-primary hover:underline">
+                  Wybierz album z katalogu
                 </Link>
                 .
               </p>
@@ -402,8 +410,8 @@ export default async function DashboardPage() {
             {awaiting.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">
                 Nic nie czeka w kolejce —{' '}
-                <Link href="/library" className="text-primary hover:underline">
-                  dodaj albumy
+                <Link href="/discover?view=catalog" className="text-primary hover:underline">
+                  dodaj albumy z katalogu
                 </Link>{' '}
                 albo{' '}
                 <Link href="/roulette" className="text-primary hover:underline">
@@ -469,14 +477,14 @@ export default async function DashboardPage() {
             <h2 className="font-display text-lg font-semibold tracking-tight">
               Odsłuchy w bibliotece
             </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Liczniki SONORA, nie Last.fm: odtworzenia przypisane do albumów, które masz
+              u siebie.
+            </p>
             <dl className="mt-4 space-y-2 text-sm">
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Odtworzenia przypisane do albumów</dt>
                 <dd>{formatCount(stats?.totalPlays ?? 0)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">Scrobble&apos;e w bazie SONORA</dt>
-                <dd>{formatCount(stats?.totalScrobbles ?? 0)}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Ulubione albumy</dt>
@@ -487,9 +495,6 @@ export default async function DashboardPage() {
                 <dd>{formatRelative(sync.lastSyncedAt)}</dd>
               </div>
             </dl>
-            <p className="mt-3 text-xs text-muted-foreground">
-              To licznik SONORA. Statystyki Last.fm na górze strony pochodzą wprost z API.
-            </p>
             <Link
               href="/statistics"
               className="mt-4 inline-flex items-center gap-1 text-sm text-primary hover:underline"
@@ -499,6 +504,86 @@ export default async function DashboardPage() {
             </Link>
           </section>
         </div>
+
+        <section className="mt-8">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div>
+              <h2 className="font-display text-lg font-semibold tracking-tight">
+                Top albumy (Last.fm)
+              </h2>
+              {albums.length === 0 ? (
+                <p className="mt-3 rounded-xl border border-dashed border-border/70 px-4 py-6 text-sm text-muted-foreground">
+                  Last.fm nie zwrócił jeszcze albumów — potrzebne są odsłuchy.
+                </p>
+              ) : (
+                <ul className="mt-3 divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card/40">
+                  {albums.slice(0, 6).map((album: TopItem<LfAlbum>, index: number) => (
+                    <li key={`${album.name}-${index}`} className="flex items-center gap-3 px-4 py-2">
+                      <span className="w-4 shrink-0 text-right text-xs text-muted-foreground">
+                        {index + 1}
+                      </span>
+                      <AlbumCover
+                        src={pickLargestImage(album.image)}
+                        alt={album.name}
+                        className="size-9 shrink-0 rounded-md"
+                        iconClassName="size-3.5"
+                      />
+                      <a
+                        href={album.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="min-w-0 flex-1 truncate text-sm hover:underline"
+                      >
+                        {album.name}
+                      </a>
+                      <span className="hidden shrink-0 truncate text-xs text-muted-foreground sm:block">
+                        {lfArtistName(album.artist) ?? '—'}
+                      </span>
+                      <span className="shrink-0 text-xs text-primary">
+                        {formatCount(Number(album.playcount ?? 0))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div>
+              <h2 className="font-display text-lg font-semibold tracking-tight">
+                Najczęściej słuchane utwory (Last.fm)
+              </h2>
+              {tracks.length === 0 ? (
+                <p className="mt-3 rounded-xl border border-dashed border-border/70 px-4 py-6 text-sm text-muted-foreground">
+                  Brak danych o utworach.
+                </p>
+              ) : (
+                <ul className="mt-3 divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card/40">
+                  {tracks.slice(0, 6).map((track: TopItem<LfTrack>, index: number) => (
+                    <li key={`${track.name}-${index}`} className="flex items-center gap-3 px-4 py-2">
+                      <span className="w-4 shrink-0 text-right text-xs text-muted-foreground">
+                        {index + 1}
+                      </span>
+                      <a
+                        href={track.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="min-w-0 flex-1 truncate text-sm hover:underline"
+                      >
+                        {track.name}
+                      </a>
+                      <span className="hidden shrink-0 truncate text-xs text-muted-foreground sm:block">
+                        {lfArtistName(track.artist) ?? '—'}
+                      </span>
+                      <span className="shrink-0 text-xs text-primary">
+                        {formatCount(Number(track.playcount ?? 0))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </section>
 
         <section className="mt-8">
           <h2 className="font-display text-lg font-semibold tracking-tight">Top artyści (Last.fm)</h2>
@@ -512,10 +597,13 @@ export default async function DashboardPage() {
                 className="group space-y-2"
               >
                 <div className="aspect-square overflow-hidden rounded-xl border border-border/60 bg-muted">
-                  {pickImage(artist.image, 'large') ? (
+                  {/* `pickLargestImage` falls back through the sizes Last.fm
+                      actually returned, so an artist without a `large` entry
+                      still gets their real photo rather than a placeholder. */}
+                  {pickLargestImage(artist.image) ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={pickImage(artist.image, 'large')}
+                      src={pickLargestImage(artist.image) as string}
                       alt={artist.name}
                       loading="lazy"
                       className="size-full object-cover transition duration-500 group-hover:scale-105"

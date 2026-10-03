@@ -1,4 +1,4 @@
-import { listAlbums } from '@/lib/albums'
+import { countAlbums, listAllAlbums } from '@/lib/albums'
 import { listCollections, getCollectionItems } from '@/lib/collections'
 import { requireSession } from '@/lib/auth'
 import { getPreferences } from '@/lib/preferences'
@@ -25,20 +25,37 @@ const CSV_HEADERS = [
 ]
 
 /**
+ * Every album of My Library, read page by page.
+ *
+ * The export used to call `listAlbums` once with a hard limit, so a library
+ * larger than that was silently cut — the user got a smaller backup than they
+ * expected and nothing said so. `listAllAlbums` walks the pages, and the total
+ * is counted separately so the response can advertise whether anything was
+ * missing.
+ */
+async function readWholeLibrary(username: string) {
+  const albums = await listAllAlbums(username, { sort: 'title' })
+  const total = await countAlbums(username).catch(() => albums.length)
+  return { albums, total }
+}
+
+/**
  * Exports only the data that belongs to the signed-in Last.fm identity. RLS
  * applies here too, so the dump can never include another user's rows.
  *
  *   GET /api/export            — full JSON backup (albums, preferences,
  *                                 collections, timestamps, manual ranking)
  *   GET /api/export?format=csv — flat CSV of the albums themselves
+ *
+ * Both formats contain the complete library; neither is capped.
  */
 export async function GET(request: Request) {
   const session = await requireSession()
   const url = new URL(request.url)
   const format = url.searchParams.get('format')
 
-  const [albums, preferences, collections] = await Promise.all([
-    listAlbums(session.name, { sort: 'recent', limit: 200 }),
+  const [{ albums, total }, preferences, collections] = await Promise.all([
+    readWholeLibrary(session.name),
     getPreferences(session.name),
     listCollections(session.name).catch(() => []),
   ])
@@ -68,6 +85,9 @@ export async function GET(request: Request) {
       headers: {
         'content-type': 'text/csv; charset=utf-8',
         'content-disposition': `attachment; filename="sonora-${session.name}-${stamp}.csv"`,
+        // A truncated export must never be mistaken for a complete one.
+        'x-sonora-album-count': String(albums.length),
+        'x-sonora-library-count': String(total),
       },
     })
   }
@@ -81,6 +101,7 @@ export async function GET(request: Request) {
         title: item.album.title,
         artist: item.album.artist,
         position: item.position,
+        inLibrary: item.inLibrary,
       })),
     })),
   )
@@ -116,6 +137,8 @@ export async function GET(request: Request) {
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'content-disposition': `attachment; filename="sonora-${session.name}-${stamp}.json"`,
+      'x-sonora-album-count': String(albums.length),
+      'x-sonora-library-count': String(total),
     },
   })
 }

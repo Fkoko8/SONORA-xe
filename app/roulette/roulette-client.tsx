@@ -6,6 +6,7 @@ import { ArrowUpRight, Check, Dices, LoaderCircle, Sparkles } from 'lucide-react
 
 import { AppNav } from '@/components/app-nav'
 import { AlbumCover } from '@/components/albums/album-cover'
+import { AddToLibraryButton } from '@/app/roulette/add-to-library-button'
 import { drawAction, markListenedAction, saveFiltersAction, type RouletteState } from '@/app/roulette/actions'
 import { ROULETTE_SCOPES, SCOPE_LABELS, type Preferences } from '@/lib/preferences'
 import type { RouletteDraw } from '@/lib/roulette'
@@ -32,7 +33,7 @@ export function RouletteClient({
   const [saveState, saveForm, saving] = useActionState(saveFiltersAction, initial)
   const [listenedState, listenedForm] = useActionState(markListenedAction, initial)
   const [spinning, setSpinning] = useState(false)
-  const [scope, setScope] = useState(preferences.rouletteFilters.scope ?? 'unlistened')
+  const [scope, setScope] = useState(preferences.rouletteFilters.scope ?? 'all')
 
   // The spin animation runs whenever a new draw arrives, not on every render.
   useEffect(() => {
@@ -45,6 +46,9 @@ export function RouletteClient({
   const album = drawState.album
   const filters = preferences.rouletteFilters
   const poolSize = drawState.poolSize ?? initialPoolSize
+  // The draw comes from the catalog, so it may be an album the user does not
+  // own yet. Rating and status only exist once it is in My Library.
+  const inLibrary = drawState.inLibrary ?? false
 
   return (
     <>
@@ -54,9 +58,16 @@ export function RouletteClient({
           <div>
             <h1 className="font-display text-3xl font-semibold tracking-tight">Album Roulette</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Losowanie idzie po Twojej bibliotece i zapisuje każdy wynik, więc historia
-              przetrwa odświeżenie strony.
+              Losowanie idzie po <span className="text-foreground">katalogu SONORA</span>,
+              nie po Twojej bibliotece — możesz wylosować album, którego jeszcze nie
+              masz. Każdy wynik jest zapisywany, więc historia przetrwa odświeżenie.
             </p>
+            {categories.length === 0 ? (
+              <p className="mt-2 text-sm text-amber-400">
+                Katalog nie zawiera jeszcze żadnej kategorii — zasadź go w Ustawieniach,
+                żeby losowanie miało skąd czerpać.
+              </p>
+            ) : null}
           </div>
           <form action={saveForm} className="flex items-center gap-2">
             <input type="hidden" name="scope" value={scope} />
@@ -221,21 +232,25 @@ export function RouletteClient({
             </form>
 
             {drawState.error ? (
-              <p className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {drawState.error}
-              </p>
+              <div className="mt-4 rounded-lg border border-primary/30 bg-primary/8 px-3 py-2 text-sm">
+                <p className="text-primary">{drawState.error}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Pula losowania to katalog SONORA — nowe albumy trafiają do niego przez
+                  import, nie przez aplikację.
+                </p>
+              </div>
             ) : null}
 
             {poolSize > 0 ? (
               <p className="mt-3 text-xs text-muted-foreground">
                 Pula losowania: {poolSize} {poolSize === 1 ? 'album' : 'albumów'}
-                {drawState.poolSize !== undefined
-                  ? ' (po wykluczeniu ostatnich losowań)'
-                  : ''}
+                {drawState.poolSize !== undefined ? ' (po wykluczeniu ostatnich losowań)' : ''}
               </p>
             ) : (
               <p className="mt-3 text-xs text-muted-foreground">
-                Pula losowania jest pusta dla tych filtrów.
+                {filters.category
+                  ? `Pula „${filters.category}” nie ma jeszcze żadnych albumów.`
+                  : 'Pula losowania jest pusta dla tych filtrów.'}
               </p>
             )}
           </section>
@@ -247,10 +262,12 @@ export function RouletteClient({
             </h2>
 
             {!album ? (
-              <div className="mt-4 flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-border/70 text-center">
+              <div className="mt-4 flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-border/70 px-6 text-center">
                 <Dices className="size-8 text-muted-foreground" />
                 <p className="mt-3 text-sm text-muted-foreground">
-                  Wybierz filtry i kliknij „Losuj album”.
+                  {drawState.error
+                    ? 'Nie ma czego wylosować przy tych filtrach.'
+                    : 'Wybierz filtry i kliknij „Losuj album”.'}
                 </p>
               </div>
             ) : (
@@ -268,7 +285,7 @@ export function RouletteClient({
                 <div className="min-w-[220px] flex-1 space-y-3">
                   <div>
                     <Link
-                      href={`/library/${album.id}`}
+                      href={`/album/${album.id}`}
                       className="font-display text-2xl font-semibold tracking-tight hover:underline"
                     >
                       {album.title}
@@ -277,9 +294,15 @@ export function RouletteClient({
                   </div>
 
                   <div className="flex flex-wrap gap-2 text-xs">
-                    <span className="rounded-md bg-primary/15 px-2 py-1 text-primary">
-                      {STATUS_LABELS[album.status]}
-                    </span>
+                    {inLibrary ? (
+                      <span className="rounded-md bg-primary/15 px-2 py-1 text-primary">
+                        {STATUS_LABELS[album.status]}
+                      </span>
+                    ) : (
+                      <span className="rounded-md border border-primary/30 bg-primary/8 px-2 py-1 text-primary">
+                        Tylko w katalogu — nie masz go jeszcze
+                      </span>
+                    )}
                     {album.category ? (
                       <span className="rounded-md bg-muted px-2 py-1">{album.category}</span>
                     ) : null}
@@ -289,7 +312,7 @@ export function RouletteClient({
                     {album.year ? (
                       <span className="rounded-md bg-muted px-2 py-1">{album.year}</span>
                     ) : null}
-                    {album.rating !== null ? (
+                    {inLibrary && album.rating !== null ? (
                       <span className="rounded-md bg-muted px-2 py-1">
                         Ocena {album.rating.toFixed(1)}
                       </span>
@@ -298,23 +321,27 @@ export function RouletteClient({
 
                   <div className="flex flex-wrap gap-2">
                     <Link
-                      href={`/library/${album.id}`}
+                      href={`/album/${album.id}`}
                       className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm transition hover:bg-muted"
                     >
                       Szczegóły
                       <ArrowUpRight className="size-3.5" />
                     </Link>
 
-                    <form action={listenedForm}>
-                      <input type="hidden" name="id" value={album.id} />
-                      <button
-                        type="submit"
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary/15 px-3 text-sm text-primary transition hover:bg-primary/25"
-                      >
-                        <Check className="size-3.5" />
-                        Przesłuchane
-                      </button>
-                    </form>
+                    {inLibrary ? (
+                      <form action={listenedForm}>
+                        <input type="hidden" name="id" value={album.id} />
+                        <button
+                          type="submit"
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary/15 px-3 text-sm text-primary transition hover:bg-primary/25"
+                        >
+                          <Check className="size-3.5" />
+                          Przesłuchane
+                        </button>
+                      </form>
+                    ) : (
+                      <AddToLibraryButton albumId={album.id} title={album.title} />
+                    )}
 
                     <button
                       type="submit"
@@ -352,7 +379,7 @@ export function RouletteClient({
                       iconClassName="size-3.5"
                     />
                     <Link
-                      href={`/library/${draw.album.id}`}
+                      href={`/album/${draw.album.id}`}
                       className="min-w-0 flex-1 truncate hover:underline"
                     >
                       {draw.album.title}

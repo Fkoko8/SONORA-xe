@@ -1,4 +1,4 @@
-import { asUser, asUserOne, q } from '@/lib/db'
+import { sql, q } from '@/lib/db'
 import { getAlbumInfo, LastfmError, type LastfmCredentials } from '@/lib/lastfm'
 import { resolveRelease, searchExactReleaseGroups } from '@/lib/musicbrainz'
 
@@ -36,16 +36,20 @@ export type MatchSummary = {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** How many albums still lack a cover, an id or a year. */
-export async function countUnmatched(username: string): Promise<number> {
-  const row = await asUserOne<{ n: number }>(username, [
-    q(
-      `select count(*)::int as n from public.albums
-       where cover_url is null or mbid is null or year is null`,
-      [],
-    ),
-  ])
-  return Number(row?.n ?? 0)
+/**
+ * How many catalog albums still lack a cover, an id or a year.
+ *
+ * These queries read and write the shared catalog, so they go through the owner
+ * connection: `sonora_app` only gets SELECT on `albums` from inside the app.
+ * Matching backfills factual columns for everyone at once.
+ */
+export async function countUnmatched(_username: string): Promise<number> {
+  const [row] = await sql().query(
+    `select count(*)::int as n from public.albums
+     where cover_url is null or mbid is null or year is null`,
+    [],
+  )
+  return Number((row as { n?: number } | undefined)?.n ?? 0)
 }
 
 /**
@@ -70,27 +74,28 @@ type Filled = {
  * `genre` and `category` are never written here — those belong to the
  * catalogue, and a lookup must not silently reclassify an album.
  *
+ * The catalog is shared, so this backfills it for every user at once rather
+ * than once per library.
+ *
  * The year is the one field Last.fm does not return from `album.getInfo`, so it
  * is resolved from MusicBrainz using the id Last.fm just handed us.
  */
 export async function matchAlbumsWithLastfm(
-  username: string,
+  _username: string,
   credentials: LastfmCredentials,
   options: { limit?: number; refetchMatched?: boolean } = {},
 ): Promise<MatchSummary> {
   const limit = Math.min(Math.max(options.limit ?? 25, 1), 200)
 
-  const [rows] = await asUser(username, [
-    q(
-      options.refetchMatched
-        ? `select id, artist, title from public.albums
-           order by created_at asc, lower(artist) asc limit $1`
-        : `select id, artist, title from public.albums
-           where cover_url is null or mbid is null or year is null
-           order by created_at asc, lower(artist) asc limit $1`,
-      [limit],
-    ),
-  ])
+  const [rows] = await sql().query(
+    options.refetchMatched
+      ? `select id, artist, title from public.albums
+         order by created_at asc, lower(artist) asc limit $1`
+      : `select id, artist, title from public.albums
+         where cover_url is null or mbid is null or year is null
+         order by created_at asc, lower(artist) asc limit $1`,
+    [limit],
+  )
 
   const albums = rows as Array<{ id: string; artist: string; title: string }>
   const results: MatchResult[] = []
@@ -173,50 +178,46 @@ export async function matchAlbumsWithLastfm(
   if (filled.length > 0) {
     const ids = filled.map((entry) => entry.id)
 
-    const before = await asUserOne<{ n: number }>(username, [
-      q(
-        `select count(*)::int as n from public.albums
-         where id = any($1::uuid[]) and cover_url is not null`,
-        [ids],
-      ),
-    ])
+    const [beforeRow] = await sql().query(
+      `select count(*)::int as n from public.albums
+       where id = any($1::uuid[]) and cover_url is not null`,
+      [ids],
+    )
 
-    await asUser(username, [
-      q(
-        `update public.albums a set
-           mbid = coalesce(s.mbid, a.mbid),
-           cover_url = coalesce(s.cover_url, a.cover_url),
-           year = coalesce(s.year, a.year),
-           track_count = case when s.track_count > 0 then s.track_count else a.track_count end,
-           updated_at = now()
-         from jsonb_to_recordset($2::jsonb) as s(
-           id uuid, mbid text, cover_url text, year int, track_count int
-         )
-         where a.id = s.id and a.username = $1`,
-        [
-          username,
-          JSON.stringify(
-            filled.map(({ id, mbid, coverUrl, year, trackCount }) => ({
-              id,
-              mbid,
-              cover_url: coverUrl,
-              year,
-              track_count: trackCount,
-            })),
-          ),
-        ],
-      ),
-    ])
+    await sql().query(
+      `update public.albums a set
+         mbid = coalesce(s.mbid, a.mbid),
+         cover_url = coalesce(s.cover_url, a.cover_url),
+         year = coalesce(s.year, a.year),
+         track_count = case when s.track_count > 0 then s.track_count else a.track_count end,
+         updated_at = now()
+       from jsonb_to_recordset($2::jsonb) as s(
+         id uuid, mbid text, cover_url text, year int, track_count int
+       )
+       where a.id = s.id`,
+      [
+        ids,
+        JSON.stringify(
+          filled.map(({ id, mbid, coverUrl, year, trackCount }) => ({
+            id,
+            mbid,
+            cover_url: coverUrl,
+            year,
+            track_count: trackCount,
+          })),
+        ),
+      ],
+    )
 
-    const after = await asUserOne<{ n: number }>(username, [
-      q(
-        `select count(*)::int as n from public.albums
-         where id = any($1::uuid[]) and cover_url is not null`,
-        [ids],
-      ),
-    ])
+    const [afterRow] = await sql().query(
+      `select count(*)::int as n from public.albums
+       where id = any($1::uuid[]) and cover_url is not null`,
+      [ids],
+    )
 
-    withCover = Number(after?.n ?? 0) - Number(before?.n ?? 0)
+    withCover =
+      Number((afterRow as { n?: number } | undefined)?.n ?? 0) -
+      Number((beforeRow as { n?: number } | undefined)?.n ?? 0)
   }
 
   return {
