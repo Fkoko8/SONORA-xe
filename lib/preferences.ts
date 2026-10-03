@@ -10,6 +10,7 @@ import type { AlbumStatus } from '@/lib/albums'
  * deliberately absent: a descriptive tag would silently become a draw pool.
  */
 export const ROULETTE_SCOPES = [
+  'unplayed',
   'unlistened',
   'all',
   'unrated',
@@ -24,6 +25,7 @@ export type RouletteScope = (typeof ROULETTE_SCOPES)[number]
 
 export const SCOPE_LABELS: Record<RouletteScope, string> = {
   all: 'Cały katalog',
+  unplayed: 'Czego jeszcze nie odsłuchałeś',
   unlistened: 'Nie w Twojej bibliotece',
   unrated: 'W bibliotece, bez oceny',
   favorites: 'Ulubione',
@@ -49,8 +51,16 @@ export type Preferences = {
   defaultStatus: AlbumStatus
 }
 
+/*
+ * `unplayed`, not `unlistened`.
+ *
+ * The catalog was imported as a backlog of records to get to, so nearly all of
+ * it is unheard while almost none of it is unowned — and the default scope has
+ * to answer "what should I listen to next", which is the first question. With
+ * `unlistened` the default pool was empty: 0 of 106.
+ */
 export const DEFAULT_PREFERENCES: Preferences = {
-  rouletteFilters: { scope: 'unlistened' },
+  rouletteFilters: { scope: 'unplayed' },
   excludeRecent: 5,
   defaultStatus: 'want_to_listen',
 }

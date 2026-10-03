@@ -8,6 +8,7 @@ import {
   Dices,
   Heart,
   History,
+  BookOpen,
   LayoutDashboard,
   Library,
   ListChecks,
@@ -22,9 +23,15 @@ import { cn } from '@/lib/utils'
 
 const LINKS = [
   { href: '/dashboard', label: 'Pulpit', icon: LayoutDashboard },
-  // Katalog is the shared pool; Biblioteka is only what this user owns.
-  { href: '/catalog', label: 'Katalog', icon: Library },
-  { href: '/library', label: 'Moja biblioteka', icon: ListMusic },
+  /*
+   * The two panels the app leads with. Katalog is the shared pool every album
+   * lives in; Odsłuchane is what the user has heard and Do odsłuchania is what
+   * is left — which is also the pool the roulette draws from. My Library stays
+   * reachable from the dashboard as the full, unnarrowed list.
+   */
+  { href: '/catalog', label: 'Katalog', icon: BookOpen },
+  { href: '/played', label: 'Odsłuchane', icon: ListMusic },
+  { href: '/unplayed', label: 'Do odsłuchania', icon: Library },
   { href: '/rankings', label: 'Rankingi', icon: Trophy },
   { href: '/roulette', label: 'Ruletka', icon: Dices },
   { href: '/discover', label: 'Odkrywaj', icon: Compass },

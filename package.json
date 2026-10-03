@@ -13,6 +13,7 @@
     "test:flow": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-flow.mjs",
     "test:functional": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs scripts/test-functional.mjs",
     "covers:check": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs scripts/diagnose-covers.mjs",
+    "library:reset-ownership": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs scripts/reset-library-ownership.mjs",
     "artists:backfill": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs scripts/backfill-artist-images.mjs",
     "roulette:seed": "node scripts/seed-roulette.mjs",
     "match:lastfm": "node scripts/match-lastfm.mjs",

@@ -733,6 +733,83 @@ const leftovers = await owner.query(
 )
 check('cleanup removed every fixture album', leftovers[0].n, 0)
 
+/* --- 18  played and unplayed panels ---------------------------------- */
+
+console.log('\n18  played and unplayed panels')
+
+// The panels answer two different questions — "what have I heard" and "what is
+// left" — so between them they must cover the library exactly once. An album in
+// both would be offered by the roulette after being played; an album in neither
+// would simply vanish from the app.
+await owner.query(`delete from public.albums where artist like 'E2E Panel%'`)
+await owner.query(
+  `insert into public.albums (title, artist, category, genre)
+   values ('Panel One', 'E2E Panel', 'Rock', 'Grunge'),
+          ('Panel Two', 'E2E Panel', 'Rock', 'Grunge'),
+          ('Panel Three', 'E2E Panel', 'Rock', 'Grunge')`,
+)
+const [panelOne, panelTwo, panelThree] = await owner.query(
+  `select id from public.albums where artist = 'E2E Panel' order by title`,
+)
+for (const id of [panelOne.id, panelTwo.id, panelThree.id]) {
+  await albums.addToLibrary(A, id)
+}
+
+// A Last.fm scrobble and a manual `listened` are two different ways of having
+// played something, and both have to land in the played panel.
+await albums.updateAlbum(A, panelOne.id, { status: 'listened' })
+await owner.query(
+  `update public.library_albums set played_count = 3 where username = $1 and album_id = $2`,
+  [A, panelTwo.id],
+)
+
+const playedIds = (await albums.listAlbums(A, { playedAny: true })).map((a) => a.id)
+const unplayedIds = (await albums.listUnplayedAlbums(A, {})).map((a) => a.id)
+
+assert('a manually marked album counts as played', playedIds.includes(panelOne.id), true)
+assert('an album with scrobbles counts as played', playedIds.includes(panelTwo.id), true)
+assert('an album nobody played is in the unplayed panel', unplayedIds.includes(panelThree.id), true)
+assert('and it is absent from the played panel', !playedIds.includes(panelThree.id), true)
+
+check(
+  'the two panels do not overlap',
+  playedIds.filter((id) => unplayedIds.includes(id)).length,
+  0,
+)
+
+const libraryIds = (await albums.listAllAlbums(A, {})).map((a) => a.id)
+check(
+  'and together they cover the whole library',
+  libraryIds.filter((id) => !playedIds.includes(id) && !unplayedIds.includes(id)).length,
+  0,
+)
+
+// "Played" has to mean the same thing in the panel and in the draw pool, or the
+// roulette offers back something already heard.
+const unplayedPool = await roulette.countRoulettePool(A, { scope: 'unplayed' })
+const wholePool = await roulette.countRoulettePool(A, { scope: 'all' })
+assert('the unplayed scope is not empty', unplayedPool > 0, true)
+check('and it is the whole pool minus what is played', unplayedPool, wholePool - playedIds.length)
+
+await roulette.clearDrawHistory(A)
+let drawnCount = 0
+for (let attempt = 0; attempt < 5; attempt += 1) {
+  const draw = await roulette.drawAlbum(A, { scope: 'unplayed' }, 0)
+  if (!draw.album) break
+  drawnCount += 1
+  assert(
+    `draw ${attempt + 1} is never an already played album`,
+    !playedIds.includes(draw.album.id),
+  )
+}
+assert('and the draw still returns something', drawnCount > 0, true)
+await roulette.clearDrawHistory(A)
+
+for (const id of [panelOne.id, panelTwo.id, panelThree.id]) {
+  await albums.removeFromLibrary(A, id)
+}
+await owner.query(`delete from public.albums where artist like 'E2E Panel%'`)
+
 /* --- 17  artist artwork comes from album covers ---------------------- */
 
 console.log('\n17  artist artwork: a portrait, or an album cover')

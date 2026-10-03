@@ -221,6 +221,13 @@ function buildWhere(filters: AlbumFilters, params: unknown[]) {
   if (filters.noReview) clauses.push(`(l.review is null or l.review = '')`)
   if (filters.playedOnce) clauses.push('l.played_count = 1')
   if (filters.unplayedOnly) clauses.push('l.played_count = 0')
+  /*
+   * "Played" is a fact with two sources, and both count: a Last.fm scrobble,
+   * or the user marking the album themselves — plenty of listening never reaches
+   * Last.fm. Testing `played_count > 0` alone would silently drop those albums
+   * out of the panel they most want to see.
+   */
+  if (filters.playedAny) clauses.push(`(l.played_count > 0 or l.status = 'listened')`)
 
   return clauses.length ? `where ${clauses.join(' and ')}` : ''
 }
@@ -245,6 +252,8 @@ export type AlbumFilters = {
   playedOnce?: boolean
   /** Not played at all yet. */
   unplayedOnly?: boolean
+  /** Played at all: a Last.fm scrobble, or marked `listened` by the user. */
+  playedAny?: boolean
   sort?:
     | 'recent'
     | 'title'
@@ -667,6 +676,119 @@ export async function listGenres(username: string) {
     q(
       `select a.genre, count(*)::int as n
        ${FROM} where a.genre is not null
+       group by a.genre order by n desc, a.genre asc`,
+      [],
+    ),
+  ])
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    genre: String(row.genre),
+    count: toNumber(row.n) ?? 0,
+  }))
+}
+
+/* ------------------------------------------------------------------ */
+/* PANEL 2 — everything not played yet, which is the roulette pool    */
+/*                                                                     */
+/* The catalog is mostly unheard: it was imported as a backlog, so     */
+/* "not played" is far bigger than "not owned". The two are different  */
+/* questions and were being answered by the same column, which left     */
+/* the default roulette scope pointing at an empty set.                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The albums this user has not played yet, catalog-wide.
+ *
+ * Membership is joined in rather than required, because the pool is the
+ * catalog: an album the user never added still belongs here, and the row it
+ * produces is how the panel offers "Add to collection". Played means a
+ * scrobble or a manual `listened`, exactly as in the played panel, so an
+ * album moves between the two panels and never appears in both.
+ */
+const UNPLAYED_CLAUSE = `not (
+  l.played_count > 0 or l.status = 'listened'
+)`
+
+function buildUnplayedWhere(filters: AlbumFilters, params: unknown[]) {
+  const clauses = [UNPLAYED_CLAUSE]
+
+  if (filters.search?.trim()) {
+    params.push(`%${filters.search.trim()}%`)
+    clauses.push(`(a.title ilike $${params.length} or a.artist ilike $${params.length})`)
+  }
+  if (filters.artist?.trim()) {
+    params.push(filters.artist.trim())
+    clauses.push(`a.artist ilike $${params.length}`)
+  }
+  if (filters.genre) {
+    params.push(filters.genre)
+    clauses.push(`lower(a.genre) = lower($${params.length})`)
+  }
+  if (filters.category) {
+    params.push(filters.category)
+    clauses.push(`lower(a.category) = lower($${params.length})`)
+  }
+  if (filters.yearFrom !== undefined) {
+    params.push(filters.yearFrom)
+    clauses.push(`a.year >= $${params.length}`)
+  }
+  if (filters.yearTo !== undefined) {
+    params.push(filters.yearTo)
+    clauses.push(`a.year <= $${params.length}`)
+  }
+
+  return `where ${clauses.join(' and ')}`
+}
+
+const UNPLAYED_ORDER: Record<string, string> = {
+  recent: 'l.created_at desc nulls last, a.artist asc, a.title asc',
+  title: 'a.title asc',
+  artist: 'a.artist asc, a.title asc',
+  year: 'a.year desc nulls last, a.artist asc',
+}
+
+export async function listUnplayedAlbums(username: string, filters: AlbumFilters = {}) {
+  const params: unknown[] = []
+  const where = buildUnplayedWhere(filters, params)
+  const order = UNPLAYED_ORDER[filters.sort ?? 'recent'] ?? UNPLAYED_ORDER.recent
+
+  const [rows] = await asUser(username, [
+    q(
+      `select ${CATALOG_SELECT}
+       from public.albums a
+       ${MEMBERSHIP_JOIN}
+       ${where}
+       order by ${order}
+       ${filters.limit !== undefined ? `limit $${params.push(filters.limit)}` : ''}
+       ${filters.offset !== undefined ? `offset $${params.push(filters.offset)}` : ''}`,
+      params,
+    ),
+  ])
+
+  return (rows as Record<string, unknown>[]).map(mapAlbumRow)
+}
+
+export async function countUnplayedAlbums(username: string, filters: AlbumFilters = {}) {
+  const params: unknown[] = []
+  const row = await asUserOne<{ n: number }>(username, [
+    q(
+      `select count(*)::int as n
+       from public.albums a
+       ${MEMBERSHIP_JOIN}
+       ${buildUnplayedWhere(filters, params)}`,
+      params,
+    ),
+  ])
+  return row?.n ?? 0
+}
+
+/** Genres still waiting in the pool, for the panel's filter row. */
+export async function listUnplayedGenres(username: string) {
+  const [rows] = await asUser(username, [
+    q(
+      `select a.genre, count(*)::int as n
+       from public.albums a
+       ${MEMBERSHIP_JOIN}
+       ${UNPLAYED_CLAUSE ? `where a.genre is not null and ${UNPLAYED_CLAUSE}` : ''}
        group by a.genre order by n desc, a.genre asc`,
       [],
     ),

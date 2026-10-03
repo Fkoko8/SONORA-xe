@@ -68,6 +68,15 @@ function buildRouletteWhere(filters: RouletteFilters, excludeIds: string[], para
     select 1 from public.library_albums l where l.album_id = a.id
   )`
   switch (filters.scope) {
+    case 'unplayed':
+      // The pool the draw is for: what the user has not heard yet, whether it
+      // is in their collection or not. Playing an album takes it out of the
+      // pool, so the roulette cannot offer the same record twice.
+      clauses.push(`not exists (
+        select 1 from public.library_albums l
+        where l.album_id = a.id and (l.played_count > 0 or l.status = 'listened')
+      )`)
+      break
     case 'unlistened':
       clauses.push(`not ${owned}`)
       break
