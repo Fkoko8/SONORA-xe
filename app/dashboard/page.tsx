@@ -6,7 +6,6 @@ import {
   Compass,
   Disc3,
   Dices,
-  Heart,
   Library,
   Music4,
   Plus,
@@ -144,7 +143,7 @@ export default async function DashboardPage() {
 
   const { stats, recentlyAdded, recentlyPlayed, recentlyRated, awaiting, recentScrobbles, draws, sync, databaseError } =
     library
-  const { user, recent, artists, recentTotal, nowPlaying, loved, albums, tracks } = lastfm
+  const { user, recent, artists, nowPlaying, albums, tracks } = lastfm
 
   const syncForm = syncNowAction.bind(null, {})
 
@@ -240,7 +239,7 @@ export default async function DashboardPage() {
               na nie wpływu.
             </p>
           </div>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatTile
               label="Scrobble'e"
               value={formatCount(Number(user?.playcount ?? 0))}
@@ -264,18 +263,6 @@ export default async function DashboardPage() {
               value={tracks[0]?.name ?? '—'}
               hint={lfArtistName(tracks[0]?.artist) ?? undefined}
               icon={Music4}
-            />
-            <StatTile
-              label="Ulubione"
-              value={formatCount(loved.length)}
-              hint="z ostatnich"
-              icon={Heart}
-            />
-            <StatTile
-              label="Historia"
-              value={formatCount(recentTotal)}
-              hint="odtworzeń na Last.fm"
-              icon={Activity}
             />
           </div>
         </section>

@@ -2,11 +2,11 @@ import Link from 'next/link'
 import {
   ArrowRight,
   Disc3,
+  Dices,
   Heart,
+  History,
   Music4,
   Radio,
-  ShieldCheck,
-  Sparkles,
   TrendingUp,
 } from 'lucide-react'
 
@@ -16,57 +16,57 @@ import { getLastfmHomeStats, type LastfmHomeStats } from '@/lib/lastfm-stats'
 const features = [
   {
     icon: Disc3,
-    title: 'Pełna historia odsłuchów',
+    title: 'Słuchaj swojej historii',
     description:
-      'Ostatnie utwory prosto z profilu, z okładkami, albumami i znacznikami czasu — bez wychodzenia z aplikacji.',
+      'Przeglądaj scrobble, najczęściej słuchanych artystów i albumy zebrane przez Last.fm.',
   },
   {
     icon: Radio,
-    title: 'Tryb „teraz grany”',
+    title: 'Wspólny katalog albumów',
     description:
-      'Oznacz słuchaną właśnie piosenkę, a status pojawi się na profilu Last.fm w czasie rzeczywistym.',
+      'Znajduj wydania w katalogu SONORA i dodawaj wybrane do swojej osobistej biblioteki.',
   },
   {
     icon: TrendingUp,
-    title: 'Top artyści, albumy, utwory',
+    title: 'Zobacz, jak słuchasz',
     description:
-      'Statystyki całego okresu, dokładnie tak, jak je liczy Last.fm — w jednym widoku.',
+      'Czytaj statystyki, rankingi i historię odsłuchów bez mieszania ich z zawartością biblioteki.',
   },
   {
     icon: Heart,
-    title: 'Ulubione w zasięgu kciuka',
+    title: 'Zbuduj własne archiwum',
     description:
-      'Dodawaj utwory do ulubionych bez opuszczania pulpitu.',
+      'Oceniaj albumy, zapisuj notatki, oznaczaj ulubione i układaj kolekcje po swojemu.',
   },
   {
-    icon: ShieldCheck,
-    title: 'Jedno hasło, konto tylko Twoje',
+    icon: Dices,
+    title: 'Wybierz coś z katalogu',
     description:
-      'Logujesz się hasłem do konta SONORA. Hasło jest hashowane algorytmem scrypt i nigdy nie opuszcza serwera w postaci jawnej.',
+      'Ruletka losuje albumy ze wspólnego katalogu — również te, których nie ma jeszcze w Twojej bibliotece.',
   },
   {
-    icon: Sparkles,
-    title: 'Last.fm podpięty raz',
+    icon: History,
+    title: 'Zachowaj muzyczne wspomnienia',
     description:
-      'Przyznajesz dostęp na Last.fm tylko przy pierwszym podpięciu. Klucz sesji leży u nas zaszyfrowany, więc kolejne logowania są natychmiastowe.',
+      'Wracaj do zapisanej aktywności, zmian w kolekcji i własnych ocen na osi czasu.',
   },
 ]
 
 const steps = [
   {
     step: '01',
-    title: 'Załóż konto w SONORA',
-    body: 'Login i hasło. To Twoja własna tożsamość w aplikacji — bazę danych trzymasz u siebie.',
+    title: 'Utwórz konto SONORA',
+    body: 'Załóż osobne konto, które przechowuje Twoją bibliotekę, oceny i kolekcje.',
   },
   {
     step: '02',
     title: 'Podepnij konto Last.fm',
-    body: 'Jedno przekierowanie i przyznanie dostępu. Dalej logujesz się już tylko hasłem do SONORA.',
+    body: 'Importuj historię słuchania i przeglądaj ją obok — nie zamiast — swojej biblioteki.',
   },
   {
     step: '03',
-    title: 'Słuchaj i zapisuj',
-    body: 'Panel pokazuje historię, a nowe odsłuchy i status „teraz grany” lecą prosto na profil.',
+    title: 'Odkrywaj i zbieraj',
+    body: 'Przeglądaj katalog, zapisuj albumy u siebie i dokumentuj własne wrażenia.',
   },
 ]
 
@@ -239,7 +239,6 @@ export default async function HomePage() {
         aria-hidden
       >
         <div className="absolute left-1/2 top-[-260px] size-[620px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,oklch(0.72_0.16_45/0.28),transparent_62%)] blur-2xl" />
-        <div className="absolute left-[12%] top-[60px] size-[320px] rounded-full bg-[radial-gradient(circle,oklch(0.58_0.18_285/0.22),transparent_65%)] blur-2xl" />
       </div>
 
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-7">
@@ -279,21 +278,17 @@ export default async function HomePage() {
         <div className="max-w-3xl">
           <span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-medium tracking-wide text-primary">
             <Radio className="size-3.5" />
-            Publiczne API Last.fm 2.0
+            Słuchanie · odkrywanie · kolekcjonowanie
           </span>
 
           <h1 className="font-display mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
-            Twoja muzyka, cała historia,
-            <span className="bg-gradient-to-br from-primary to-amber-200 bg-clip-text text-transparent">
-              {' '}
-              w jednym panelu
-            </span>
+            Twoja muzyka. Twoja historia. Twoje archiwum.
           </h1>
 
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted-foreground text-pretty">
-            SONORA to lekki pulpit zbudowany wprost na API Last.fm. Załóż
-            konto, podepnij Last.fm, przejrzyj odsłuchy, top artystów i
-            ulubione — a nowe wpisy dodawaj jednym kliknięciem.
+            SONORA łączy historię odsłuchów z Last.fm, wspólny katalog albumów i Twoją
+            osobistą bibliotekę. Odkrywaj muzykę, rozumiej swój gust i zapisuj to, co
+            dla Ciebie ważne — bez odtwarzacza i bez udawania serwisu streamingowego.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center gap-3">
@@ -319,7 +314,7 @@ export default async function HomePage() {
                 <span className="text-foreground">{account.login}</span>.
               </>
             ) : (
-              'Darmowe konto w SONORA. Konto Last.fm podepniesz jednym kliknięciem.'
+              'Utwórz konto SONORA i połącz je ze swoim profilem Last.fm.'
             )}
           </p>
         </div>
@@ -327,23 +322,12 @@ export default async function HomePage() {
         {lastfm ? (
           <LastfmPanel stats={lastfm} />
         ) : (
-          <div className="mt-16 grid gap-4 sm:grid-cols-3">
-            {[
-              { label: 'Ostatnie odsłuchy', hint: 'historia prosto z Twojego profilu' },
-              { label: 'Top artyści', hint: 'z całego okresu' },
-              { label: 'Ulubione', hint: 'jednym kliknięciem' },
-            ].map((stat) => (
-              <div
-                key={stat.label}
-                className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur"
-              >
-                <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">
-                  {stat.label}
-                </p>
-                <p className="font-display mt-2 text-2xl font-semibold tracking-tight">Twoje dane</p>
-                <p className="mt-1 text-sm text-muted-foreground">{stat.hint}</p>
-              </div>
-            ))}
+          <div className="mt-16 max-w-2xl rounded-2xl border border-border/70 bg-card/40 p-5">
+            <p className="font-display text-lg font-semibold tracking-tight">Historia słuchania, która należy do Ciebie</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Połącz Last.fm, aby zobaczyć swoje odsłuchy i statystyki. Katalog SONORA oraz
+              osobista biblioteka pozostają odrębnymi częściami Twojego muzycznego archiwum.
+            </p>
           </div>
         )}
 
@@ -358,11 +342,11 @@ export default async function HomePage() {
             Możliwości
           </p>
           <h2 className="font-display mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-            Wszystko, co oferuje Last.fm, w czytelnej formie
+            Więcej niż historia odsłuchów
           </h2>
           <p className="mt-4 text-muted-foreground">
-            Zamiast przeskakiwać między zakładkami, masz jeden ekran z całym
-            kontekstem Twojej biblioteki.
+            Odsłuchy, katalog i osobista kolekcja mają różne role. SONORA łączy je w jednym
+            miejscu, nie zacierając granicy między tym, czego słuchasz, a tym, co zbierasz.
           </p>
         </div>
 
@@ -431,7 +415,7 @@ export default async function HomePage() {
 
       <footer className="mx-auto max-w-6xl px-6 py-10 text-sm text-muted-foreground">
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-6">
-          <p>SONORA — cienka warstwa nad publicznym API Last.fm.</p>
+          <p>SONORA — osobiste archiwum i narzędzia do poznawania własnego gustu.</p>
           <p>
             Dane pochodzą z Last.fm i należą do ich właścicieli. Nie jesteśmy
             powiązani z Last.fm.
