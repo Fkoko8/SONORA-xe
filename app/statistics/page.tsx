@@ -186,8 +186,8 @@ export default async function StatisticsPage() {
           </Panel>
 
           <Panel
-            title="Przesłuchane albumy w czasie"
-            subtitle="Skumulowana liczba albumów oznaczonych jako przesłuchane"
+            title="Albumy ze scrobblem w czasie"
+            subtitle="Co najmniej jeden scrobble lub ręczne oznaczenie; nie potwierdza pełnego odsłuchu albumu"
             icon={Music4}
           >
             <TrendBarChart

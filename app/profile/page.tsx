@@ -189,7 +189,7 @@ export default async function ProfilePage() {
               </dd>
             </div>
             <div className="rounded-xl border border-border/60 bg-background/40 px-4 py-3">
-              <dt className="text-xs text-muted-foreground">Przesłuchane</dt>
+              <dt className="text-xs text-muted-foreground">Ze scrobblem / oznaczone</dt>
               <dd className="mt-0.5 font-display text-lg font-semibold">
                 {formatNumber(stats?.listenedAlbums ?? 0)}
               </dd>

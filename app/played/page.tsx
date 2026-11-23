@@ -29,7 +29,7 @@ export default async function PlayedPage({
       subtitle={(total, filtered) =>
         `${filtered ? `${total} ` : ''}${total} ${total === 1 ? 'album' : 'albumów'}${
           filtered ? ' po filtrach' : ''
-        } · odsłuchane na Last.fm lub oznaczone przez Ciebie`
+        } · co najmniej jeden scrobble lub oznaczone ręcznie; scrobble nie potwierdza pełnego odsłuchu albumu`
       }
       forced={{ playedAny: true }}
       emptyTitle="Nic jeszcze nie odsłuchałeś"

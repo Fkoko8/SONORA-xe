@@ -285,6 +285,10 @@ export async function syncNowAction(
     revalidatePath('/dashboard')
     revalidatePath('/statistics')
     revalidatePath('/library')
+    revalidatePath('/played')
+    revalidatePath('/unplayed')
+    revalidatePath('/roulette')
+    revalidatePath('/journey')
     revalidatePath('/settings')
 
     return {

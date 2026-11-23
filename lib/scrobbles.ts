@@ -40,9 +40,10 @@ export async function getSyncState(username: string): Promise<SyncState> {
  * Incremental sync: walks backwards through recent tracks and stops as soon as
  * a page contains nothing newer than the last stored scrobble.
  *
- * Play counts are derived from scrobbles, but rating, review, status and notes
- * are never touched — those belong to the user. A single scrobble also never
- * flips an album to "listened".
+ * Play counts are derived from scrobbles. The first matched scrobble moves an
+ * album from the listening queue to `listened`; this means at least one track
+ * was scrobbled, not that the whole album was heard. Ratings, reviews and notes
+ * remain user-owned and are never touched by sync.
  */
 export async function syncScrobbles(
   session: LastfmSession,
@@ -213,19 +214,43 @@ export async function linkScrobbles(username: string, albumId?: string) {
       params,
     ),
     q(
-      `update public.library_albums l
-       set played_count = coalesce(agg.n, 0),
-           last_played_at = agg.last_uts,
-           updated_at = now()
-       from (
+      `with aggregates as materialized (
          select album_id, count(*)::int as n, to_timestamp(max(uts)) as last_uts
          from public.scrobbles
          where album_id is not null
          group by album_id
-       ) agg
-       where l.album_id = agg.album_id
-         and (l.played_count is distinct from agg.n or l.last_played_at is distinct from agg.last_uts)
-       returning l.album_id`,
+       ), previous as materialized (
+         select l.username, l.album_id, l.status, agg.n, agg.last_uts
+         from public.library_albums l
+         join aggregates agg on agg.album_id = l.album_id
+         where l.played_count is distinct from agg.n
+            or l.last_played_at is distinct from agg.last_uts
+            or (agg.n > 0 and l.status in ('want_to_listen', 'listening'))
+         for update of l
+       ), updated as (
+         update public.library_albums l
+         set played_count = previous.n,
+             last_played_at = previous.last_uts,
+             status = case
+               when previous.n > 0 and previous.status in ('want_to_listen', 'listening')
+                 then 'listened'
+               else previous.status
+             end,
+             updated_at = now()
+         from previous
+         where l.username = previous.username and l.album_id = previous.album_id
+         returning l.username, l.album_id
+       ), status_events as (
+         insert into public.album_events (username, album_id, kind, old_value, new_value)
+         select previous.username, previous.album_id, 'status', previous.status, 'listened'
+         from previous
+         join updated using (username, album_id)
+         where previous.n > 0 and previous.status in ('want_to_listen', 'listening')
+         returning username, album_id
+       )
+       select updated.album_id
+       from updated
+       left join status_events using (username, album_id)`,
       [],
     ),
   ])

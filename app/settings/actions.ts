@@ -8,6 +8,7 @@ import { findCatalogByArtistTitle, findCatalogByMbid } from '@/lib/catalog'
 import { addAlbumToCollection, createCollection, listCollections } from '@/lib/collections'
 import { csvToObjects } from '@/lib/csv'
 import { requireSession } from '@/lib/auth'
+import { linkScrobbles } from '@/lib/scrobbles'
 import {
   getPreferences,
   resetPreferences,
@@ -384,6 +385,13 @@ export async function importDataAction(
     }
   }
 
+  // Reapply existing Last.fm history after restoring memberships: a scrobble
+  // already in the mirror should immediately move a restored queue item to the
+  // listened state, without importing play counts or statuses as album facts.
+  await linkScrobbles(session.name).catch(() => {
+    if (problems.length < 3) problems.push('Nie udało się dopasować części historii Last.fm.')
+  })
+
   // Collections ride along with JSON backups; they are rebuilt by name and
   // membership is merged the same way albums are.
   let collectionsImported = 0
@@ -412,6 +420,9 @@ export async function importDataAction(
 
   revalidatePath('/settings')
   revalidatePath('/library')
+  revalidatePath('/played')
+  revalidatePath('/unplayed')
+  revalidatePath('/roulette')
   revalidatePath('/dashboard')
   revalidatePath('/collections')
   revalidatePath('/rankings')

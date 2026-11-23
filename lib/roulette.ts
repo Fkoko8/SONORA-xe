@@ -1,6 +1,7 @@
 import { asUser, asUserOne, q } from '@/lib/db'
 import {
   CATALOG_SELECT,
+  HAS_ALBUM_SCROBBLE,
   MEMBERSHIP_JOIN,
   mapAlbumRow,
   type AlbumStatus,
@@ -35,7 +36,9 @@ export type RouletteDraw = {
  * the catalog and not My Library, the scopes that used to mean "my library,
  * filtered" now mean the catalog narrowed by this user's membership:
  * `unlistened` is what the user does not own, `favorites` / `unrated` /
- * `want_to_listen` are their own albums meeting that state. `category`,
+ * `want_to_listen` are their own albums meeting that state. `unplayed` also
+ * excludes matching Last.fm scrobbles before they have been linked to a catalog
+ * row. `category`,
  * `artist` and `year` are plain modes and add no membership clause.
  */
 function buildRouletteWhere(filters: RouletteFilters, excludeIds: string[], params: unknown[]) {
@@ -72,9 +75,12 @@ function buildRouletteWhere(filters: RouletteFilters, excludeIds: string[], para
       // The pool the draw is for: what the user has not heard yet, whether it
       // is in their collection or not. Playing an album takes it out of the
       // pool, so the roulette cannot offer the same record twice.
-      clauses.push(`not exists (
-        select 1 from public.library_albums l
-        where l.album_id = a.id and (l.played_count > 0 or l.status = 'listened')
+      clauses.push(`not (
+        exists (
+          select 1 from public.library_albums l
+          where l.album_id = a.id and (l.played_count > 0 or l.status = 'listened')
+        )
+        or ${HAS_ALBUM_SCROBBLE}
       )`)
       break
     case 'unlistened':

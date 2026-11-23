@@ -592,6 +592,17 @@ check(
   await albums.getAlbum(A, rapId),
   null,
 )
+await owner.query(`update public.albums set category = 'E2E Scrobble' where id = $1`, [rapId])
+check(
+  'a scrobbled catalog-only album is not in Do odsłuchania',
+  (await albums.listUnplayedAlbums(A, {})).some((album) => album.id === rapId),
+  false,
+)
+check(
+  'the unplayed roulette pool excludes the scrobbled catalog-only album',
+  await roulette.countRoulettePool(A, { scope: 'unplayed', category: 'E2E Scrobble' }),
+  0,
+)
 
 /* --- 15 -------------------------------------------------------------- */
 
@@ -738,20 +749,27 @@ check('cleanup removed every fixture album', leftovers[0].n, 0)
 console.log('\n18  played and unplayed panels')
 
 // The panels answer two different questions — "what have I heard" and "what is
-// left" — so between them they must cover the library exactly once. An album in
-// both would be offered by the roulette after being played; an album in neither
-// would simply vanish from the app.
+// left" — so between them they must cover the library exactly once. A Last.fm
+// scrobble moves a queued membership to listened; one scrobble only proves that
+// at least one track was recorded, not that the whole album was played.
 await owner.query(`delete from public.albums where artist like 'E2E Panel%'`)
 await owner.query(
   `insert into public.albums (title, artist, category, genre)
    values ('Panel One', 'E2E Panel', 'Rock', 'Grunge'),
           ('Panel Two', 'E2E Panel', 'Rock', 'Grunge'),
-          ('Panel Three', 'E2E Panel', 'Rock', 'Grunge')`,
+          ('Panel Three', 'E2E Panel', 'Rock', 'Grunge'),
+          ('Panel Four', 'E2E Panel', 'Rock', 'Grunge')`,
 )
-const [panelOne, panelTwo, panelThree] = await owner.query(
-  `select id from public.albums where artist = 'E2E Panel' order by title`,
+const [panelOne, panelTwo, panelThree, panelFour] = await owner.query(
+  `select id from public.albums where artist = 'E2E Panel'
+   order by case title
+     when 'Panel One' then 1
+     when 'Panel Two' then 2
+     when 'Panel Three' then 3
+     else 4
+   end`,
 )
-for (const id of [panelOne.id, panelTwo.id, panelThree.id]) {
+for (const id of [panelOne.id, panelTwo.id, panelThree.id, panelFour.id]) {
   await albums.addToLibrary(A, id)
 }
 
@@ -762,14 +780,33 @@ await owner.query(
   `update public.library_albums set played_count = 3 where username = $1 and album_id = $2`,
   [A, panelTwo.id],
 )
+await owner.query(
+  `insert into public.scrobbles (username, uts, artist, album, track)
+   values ($1, $2, 'E2E Panel', 'Panel Three', 'Panel Three Track')`,
+  [A, Math.floor(Date.now() / 1000)],
+)
+await scrobbles.linkScrobbles(A, panelThree.id)
+check('a matched scrobble automatically changes Want to Listen to Listened', (await albums.getAlbum(A, panelThree.id))?.status, 'listened')
+check('the matched scrobble updates the library play count', (await albums.getAlbum(A, panelThree.id))?.played_count, 1)
+const automaticStatusEvents = (await events.getAlbumEvents(A, panelThree.id, 10)).filter(
+  (event) => event.kind === 'status' && event.oldValue === 'want_to_listen' && event.newValue === 'listened',
+)
+check('the automatic status change is added to the journey', automaticStatusEvents.length, 1)
+await scrobbles.linkScrobbles(A, panelThree.id)
+const repeatedStatusEvents = (await events.getAlbumEvents(A, panelThree.id, 10)).filter(
+  (event) => event.kind === 'status' && event.oldValue === 'want_to_listen' && event.newValue === 'listened',
+)
+check('relinking does not duplicate the status event', repeatedStatusEvents.length, 1)
 
 const playedIds = (await albums.listAlbums(A, { playedAny: true })).map((a) => a.id)
 const unplayedIds = (await albums.listUnplayedAlbums(A, {})).map((a) => a.id)
 
 assert('a manually marked album counts as played', playedIds.includes(panelOne.id), true)
 assert('an album with scrobbles counts as played', playedIds.includes(panelTwo.id), true)
-assert('an album nobody played is in the unplayed panel', unplayedIds.includes(panelThree.id), true)
-assert('and it is absent from the played panel', !playedIds.includes(panelThree.id), true)
+assert('the scrobbled album is in the played panel', playedIds.includes(panelThree.id), true)
+assert('the scrobbled album leaves the unplayed panel', !unplayedIds.includes(panelThree.id), true)
+assert('an album nobody played is in the unplayed panel', unplayedIds.includes(panelFour.id), true)
+assert('and it is absent from the played panel', !playedIds.includes(panelFour.id), true)
 
 check(
   'the two panels do not overlap',
@@ -788,8 +825,22 @@ check(
 // roulette offers back something already heard.
 const unplayedPool = await roulette.countRoulettePool(A, { scope: 'unplayed' })
 const wholePool = await roulette.countRoulettePool(A, { scope: 'all' })
+const playedOutsideLibrary = await owner.query(
+  `select count(distinct s.album_id)::int as n
+   from public.scrobbles s
+   where s.username = $1 and s.album_id is not null
+     and not exists (
+       select 1 from public.library_albums l
+       where l.username = s.username and l.album_id = s.album_id
+     )`,
+  [A],
+)
 assert('the unplayed scope is not empty', unplayedPool > 0, true)
-check('and it is the whole pool minus what is played', unplayedPool, wholePool - playedIds.length)
+check(
+  'the unplayed pool excludes heard albums in and outside the library',
+  unplayedPool,
+  wholePool - playedIds.length - playedOutsideLibrary[0].n,
+)
 
 await roulette.clearDrawHistory(A)
 let drawnCount = 0

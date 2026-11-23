@@ -109,6 +109,9 @@ export async function addToLibraryAction(
     await linkScrobbles(session.name, id).catch(() => {})
 
     revalidatePath('/library')
+    revalidatePath('/played')
+    revalidatePath('/unplayed')
+    revalidatePath('/roulette')
     revalidatePath('/dashboard')
     revalidatePath(`/album/${id}`)
     revalidatePath('/statistics')
@@ -146,6 +149,9 @@ export async function removeFromLibraryAction(
   }
 
   revalidatePath('/library')
+  revalidatePath('/played')
+  revalidatePath('/unplayed')
+  revalidatePath('/roulette')
   revalidatePath('/dashboard')
   revalidatePath('/rankings')
   revalidatePath(`/album/${id}`)
@@ -172,6 +178,9 @@ export async function toggleLibraryAction(
     }
 
     revalidatePath('/library')
+    revalidatePath('/played')
+    revalidatePath('/unplayed')
+    revalidatePath('/roulette')
     revalidatePath('/dashboard')
     revalidatePath(`/album/${id}`)
     revalidatePath('/statistics')
@@ -225,6 +234,9 @@ export async function updateAlbumAction(
   }
 
   revalidatePath('/library')
+  revalidatePath('/played')
+  revalidatePath('/unplayed')
+  revalidatePath('/roulette')
   revalidatePath(`/album/${id}`)
   revalidatePath('/rankings')
   revalidatePath('/statistics')
@@ -258,6 +270,9 @@ export async function rateAlbumAction(
   }
 
   revalidatePath('/library')
+  revalidatePath('/played')
+  revalidatePath('/unplayed')
+  revalidatePath('/roulette')
   revalidatePath(`/album/${id}`)
   revalidatePath('/rankings')
   revalidatePath('/statistics')
@@ -285,6 +300,9 @@ export async function setStatusAction(
   }
 
   revalidatePath('/library')
+  revalidatePath('/played')
+  revalidatePath('/unplayed')
+  revalidatePath('/roulette')
   revalidatePath(`/album/${id}`)
   revalidatePath('/dashboard')
   return { message: 'Status zaktualizowany.' }
@@ -484,6 +502,9 @@ export async function bulkAlbumsAction(
     const updated = await bulkUpdateAlbums(session.name, ids, operation)
 
     revalidatePath('/library')
+    revalidatePath('/played')
+    revalidatePath('/unplayed')
+    revalidatePath('/roulette')
     revalidatePath('/dashboard')
     revalidatePath('/rankings')
     revalidatePath('/statistics')

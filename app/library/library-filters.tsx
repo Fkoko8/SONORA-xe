@@ -77,10 +77,10 @@ export function LibraryFilters({
           </span>
           <select
             name="status"
-            defaultValue={query.status ?? ''}
+            defaultValue={query.status ?? 'all'}
             className="h-10 rounded-lg border border-border bg-background/60 px-3 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/40"
           >
-            <option value="">Wszystkie</option>
+            <option value="all">Wszystkie statusy</option>
             {ALBUM_STATUSES.map((status) => (
               <option key={status} value={status}>
                 {STATUS_LABELS[status]}
@@ -197,10 +197,11 @@ export function LibraryFilters({
           </span>
           <select
             name="played"
-            defaultValue={query.played ?? ''}
+            defaultValue={query.played ?? (query.status ? '' : 'any')}
             className="h-10 rounded-lg border border-border bg-background/60 px-3 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/40"
           >
             <option value="">Dowolne</option>
+            <option value="any">Odsłuchane (scrobble lub ręcznie)</option>
             <option value="never">Nigdy nie słuchane</option>
             <option value="once">Dokładnie raz</option>
           </select>

@@ -28,11 +28,12 @@ function toFilters(query: LibraryQuery): AlbumFilters {
   return {
     search: query.q,
     artist: query.artist,
-    statuses: query.status
-      ? [query.status as AlbumStatus]
-      : query.unlistened === '1'
-        ? ['want_to_listen', 'listening']
-        : undefined,
+    statuses:
+      query.status && query.status !== 'all'
+        ? [query.status as AlbumStatus]
+        : query.unlistened === '1'
+          ? ['want_to_listen', 'listening']
+          : undefined,
     genre: query.genre || undefined,
     ratingMin: Number.isFinite(ratingMin) ? ratingMin : undefined,
     ratingMax: Number.isFinite(ratingMax) ? ratingMax : undefined,
@@ -44,6 +45,7 @@ function toFilters(query: LibraryQuery): AlbumFilters {
     noReview: query.review === 'without',
     playedOnce: query.played === 'once',
     unplayedOnly: query.played === 'never',
+    playedAny: query.played === 'any',
     sort: (query.sort as AlbumFilters['sort']) ?? 'recent',
   }
 }
@@ -108,7 +110,6 @@ export async function LibraryView({
   const hasFilters = Boolean(
     query.q ||
       query.artist ||
-      query.status ||
       query.genre ||
       query.fav ||
       query.unrated ||
@@ -118,7 +119,7 @@ export async function LibraryView({
       query.yearFrom ||
       query.yearTo ||
       query.review ||
-      query.played,
+      (query.played && query.played !== 'any'),
   )
 
   /** Keeps the active filters and changes only one parameter. */
@@ -183,6 +184,29 @@ export async function LibraryView({
             </Link>
           </div>
         </header>
+
+        {basePath === '/library' ? (
+          <nav aria-label="Kategorie biblioteki" className="mt-5 flex flex-wrap gap-2 border-b border-border/70 pb-4">
+            {[
+              { href: '/library?played=any', label: 'Odsłuchane', active: query.played === 'any' || query.status === 'listened' },
+              { href: '/library?status=want_to_listen', label: 'Chcę odsłuchać', active: query.status === 'want_to_listen' },
+              { href: '/library?status=all', label: 'Wszystkie', active: query.status === 'all' },
+            ].map((section) => (
+              <Link
+                key={section.href}
+                href={section.href}
+                aria-current={section.active ? 'page' : undefined}
+                className={`rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  section.active
+                    ? 'bg-primary/12 text-primary'
+                    : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+                }`}
+              >
+                {section.label}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
 
         <div className="mt-6 space-y-4">
           <LibraryFilters query={query} genres={genres} view={view} />

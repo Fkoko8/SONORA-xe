@@ -115,8 +115,10 @@ export async function markListenedAction(
 
   revalidatePath('/roulette')
   revalidatePath('/library')
+  revalidatePath('/played')
+  revalidatePath('/unplayed')
   revalidatePath('/dashboard')
-  return { message: 'Oznaczono jako przesłuchany.', album: updated }
+  return { message: 'Oznaczono jako odsłuchane.', album: updated }
 }
 
 export async function clearHistoryAction(): Promise<void> {

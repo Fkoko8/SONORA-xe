@@ -241,7 +241,7 @@ export async function getRatingTrend(username: string, months = 12): Promise<Rat
   }))
 }
 
-/** Cumulative "albums marked as listened" over time, from status events. */
+/** Cumulative albums moved to the scrobbled-or-manually-listened state. */
 export async function getListenedTrend(username: string, months = 12) {
   const [rows] = await asUser(username, [
     q(

@@ -281,7 +281,7 @@ export default async function DashboardPage() {
           <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
             {[
               { label: 'albumów', value: formatCount(stats?.totalAlbums ?? 0) },
-              { label: 'przesłuchanych', value: formatCount(stats?.listenedAlbums ?? 0) },
+              { label: 'odsłuchanych*', value: formatCount(stats?.listenedAlbums ?? 0) },
               { label: 'ocenionych', value: formatCount(stats?.ratedAlbums ?? 0) },
               {
                 label: 'średnia ocena',
@@ -295,6 +295,9 @@ export default async function DashboardPage() {
               </div>
             ))}
           </dl>
+          <p className="w-full text-xs text-muted-foreground">
+            * Co najmniej jeden scrobble lub ręczne oznaczenie — niekoniecznie cały album.
+          </p>
 
           <Link
             href="/library"

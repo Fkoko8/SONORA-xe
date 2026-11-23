@@ -32,7 +32,7 @@ export const SCOPE_LABELS: Record<RouletteScope, string> = {
   category: 'Wg kategorii',
   artist: 'Wg wykonawcy',
   year: 'Wg roku',
-  want_to_listen: 'Want to Listen',
+  want_to_listen: 'Do odsłuchania',
 }
 
 export type RouletteFilters = {

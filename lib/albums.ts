@@ -24,10 +24,10 @@ export const ALBUM_STATUSES = [
 export type AlbumStatus = (typeof ALBUM_STATUSES)[number]
 
 export const STATUS_LABELS: Record<AlbumStatus, string> = {
-  want_to_listen: 'Want to Listen',
-  listening: 'Listening',
-  listened: 'Listened',
-  abandoned: 'Abandoned',
+  want_to_listen: 'Do odsłuchania',
+  listening: 'W trakcie',
+  listened: 'Odsłuchane',
+  abandoned: 'Porzucone',
 }
 
 /** One row of My Library: catalog facts joined with this user's own data. */
@@ -83,6 +83,15 @@ const FROM = `
   from public.library_albums l
   join public.albums a on a.id = l.album_id
 `
+
+/** A scrobble can be linked by id already or await the next catalog match. */
+export const HAS_ALBUM_SCROBBLE = `exists (
+  select 1 from public.scrobbles s
+  where s.album_id = a.id
+     or (s.album_id is null and s.album is not null
+         and lower(s.artist) = lower(a.artist)
+         and lower(s.album) = lower(a.title))
+)`
 
 /**
  * The same flat shape, but for reads that start in the *catalog* and only
@@ -220,14 +229,17 @@ function buildWhere(filters: AlbumFilters, params: unknown[]) {
   if (filters.hasReview) clauses.push(`l.review is not null and l.review <> ''`)
   if (filters.noReview) clauses.push(`(l.review is null or l.review = '')`)
   if (filters.playedOnce) clauses.push('l.played_count = 1')
-  if (filters.unplayedOnly) clauses.push('l.played_count = 0')
+  if (filters.unplayedOnly) {
+    clauses.push(`l.played_count = 0 and l.status <> 'listened' and not ${HAS_ALBUM_SCROBBLE}`)
+  }
   /*
    * "Played" is a fact with two sources, and both count: a Last.fm scrobble,
-   * or the user marking the album themselves — plenty of listening never reaches
-   * Last.fm. Testing `played_count > 0` alone would silently drop those albums
-   * out of the panel they most want to see.
+   * or the user marking the album themselves. A scrobble records at least one
+   * track, not a complete album listen; the UI labels that distinction.
    */
-  if (filters.playedAny) clauses.push(`(l.played_count > 0 or l.status = 'listened')`)
+  if (filters.playedAny) {
+    clauses.push(`(l.played_count > 0 or l.status = 'listened' or ${HAS_ALBUM_SCROBBLE})`)
+  }
 
   return clauses.length ? `where ${clauses.join(' and ')}` : ''
 }
@@ -706,6 +718,7 @@ export async function listGenres(username: string) {
  */
 const UNPLAYED_CLAUSE = `not (
   l.played_count > 0 or l.status = 'listened'
+  or ${HAS_ALBUM_SCROBBLE}
 )`
 
 function buildUnplayedWhere(filters: AlbumFilters, params: unknown[]) {
