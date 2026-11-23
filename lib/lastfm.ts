@@ -555,6 +555,8 @@ export type AlbumInfo = {
   artist: string
   mbid: string | null
   coverUrl: string | null
+  releasedate: string | null
+  year: number | null
   trackCount: number
   tags: string[]
 }
@@ -564,9 +566,10 @@ type AlbumInfoResponse = {
     name: string
     artist: string
     mbid?: string
-    image?: LfImage[]
-    tags?: { tag: Array<{ name: string }> }
-    tracks?: { track: unknown[] }
+    image?: LfImage[] | LfImage
+    releasedate?: string
+    tags?: { tag: Array<{ name: string }> | { name: string } }
+    tracks?: { track: unknown[] | unknown }
   }
 }
 
@@ -578,6 +581,27 @@ type AlbumInfoResponse = {
  * Error 6 means Last.fm has no album under that name — callers treat it as
  * "not matched" rather than as a failure.
  */
+export function mapAlbumInfoRecord(record: AlbumInfoResponse['album']): AlbumInfo {
+  const images = Array.isArray(record.image) ? record.image : record.image ? [record.image] : []
+  const tagRows = record.tags?.tag
+  const tags = Array.isArray(tagRows) ? tagRows : tagRows ? [tagRows] : []
+  const trackRows = record.tracks?.track
+  const trackCount = Array.isArray(trackRows) ? trackRows.length : trackRows ? 1 : 0
+  const releasedate = record.releasedate?.trim() || null
+  const yearMatch = releasedate?.match(/\b(?:18|19|20|21)\d{2}\b/)
+
+  return {
+    name: record.name,
+    artist: record.artist,
+    mbid: record.mbid || null,
+    coverUrl: pickLargestImage(images),
+    releasedate,
+    year: yearMatch ? Number(yearMatch[0]) : null,
+    trackCount,
+    tags: tags.map((tag) => tag.name),
+  }
+}
+
 export async function getAlbumInfo(
   credentials: LastfmCredentials,
   artist: string,
@@ -589,16 +613,7 @@ export async function getAlbumInfo(
     { ...credentials },
   )
 
-  const record = data.album
-
-  return {
-    name: record.name,
-    artist: record.artist,
-    mbid: record.mbid || null,
-    coverUrl: pickLargestImage(record.image),
-    trackCount: record.tracks?.track?.length ?? 0,
-    tags: record.tags?.tag?.map((tag) => tag.name) ?? [],
-  }
+  return mapAlbumInfoRecord(data.album)
 }
 
 export async function searchTrack(

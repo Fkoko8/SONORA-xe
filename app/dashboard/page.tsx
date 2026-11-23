@@ -29,6 +29,7 @@ import {
 import { STATUS_LABELS, type Album } from '@/lib/albums'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 30
 
 function formatCount(value: number) {
   return new Intl.NumberFormat('pl-PL').format(value)

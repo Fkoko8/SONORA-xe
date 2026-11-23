@@ -8,6 +8,7 @@ import {
   DisconnectForm,
   LibraryPreferencesForm,
   MatchPanel,
+  ScrobbledAlbumImportPanel,
   RoulettePreferencesForm,
 } from '@/app/settings/settings-client'
 import { AppNav } from '@/components/app-nav'
@@ -15,7 +16,7 @@ import { countAlbums, getLibraryStats } from '@/lib/albums'
 import { getCatalogSize } from '@/lib/catalog'
 import { requireSession } from '@/lib/auth'
 import { pickLargestImage, getUserInfo } from '@/lib/lastfm'
-import { countUnmatched } from '@/lib/album-match'
+import { countUnmatched, countUnmatchedScrobbledAlbums } from '@/lib/album-match'
 import { getPreferences, DEFAULT_PREFERENCES } from '@/lib/preferences'
 import {
   ROCK_CATALOGUE_SIZE,
@@ -26,6 +27,7 @@ import { getSyncHistory, getSyncState } from '@/lib/scrobbles'
 import { hasDatabase } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 function formatDateTime(iso: string | null) {
   if (!iso) return 'nigdy'
@@ -35,7 +37,7 @@ function formatDateTime(iso: string | null) {
 export default async function SettingsPage() {
   const session = await requireSession()
 
-  const [user, sync, preferences, stats, catalogSize, rockCount, unmatched, syncHistory] =
+  const [user, sync, preferences, stats, catalogSize, rockCount, unmatched, unmatchedScrobbles, syncHistory] =
     await Promise.all([
       getUserInfo(session).catch(() => null),
       getSyncState(session.name).catch(() => null),
@@ -46,6 +48,7 @@ export default async function SettingsPage() {
       // How many of the catalog's Rock albums this user has actually added.
       countAlbums(session.name, { category: ROCK_CATEGORY }).catch(() => 0),
       countUnmatched(session.name).catch(() => 0),
+      countUnmatchedScrobbledAlbums(session.name).catch(() => 0),
       getSyncHistory(session.name, 8).catch(() => []),
     ])
 
@@ -209,6 +212,16 @@ export default async function SettingsPage() {
           </h2>
           <div className="mt-4">
             <MatchPanel unmatched={unmatched} />
+          </div>
+        </section>
+
+        <section className="mt-6 rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
+          <h2 className="font-display flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <Music4 className="size-4 text-primary" />
+            Albumy z historii Last.fm
+          </h2>
+          <div className="mt-4">
+            <ScrobbledAlbumImportPanel pendingAlbums={unmatchedScrobbles} />
           </div>
         </section>
 

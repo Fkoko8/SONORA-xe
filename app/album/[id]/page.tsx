@@ -2,14 +2,9 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import {
   ArrowLeft,
-  Check,
-  Clock,
-  Disc3,
   ExternalLink,
-  Library as LibraryIcon,
   Music4,
   NotebookPen,
-  Plus,
 } from 'lucide-react'
 
 import { AlbumQuickActions } from '@/app/library/album-actions'
@@ -18,12 +13,22 @@ import { UserNotesEditor } from '@/app/album/user-notes'
 import { AppNav } from '@/components/app-nav'
 import { AlbumCover } from '@/components/albums/album-cover'
 import { getAlbum, getAlbumTracks, STATUS_LABELS } from '@/lib/albums'
-import { getAlbumEvents } from '@/lib/album-events'
+import { getAlbumEvents, type AlbumEventKind } from '@/lib/album-events'
 import { requireSession } from '@/lib/auth'
 import { getCatalogAlbum, getSimilarCatalogAlbums } from '@/lib/catalog'
 import { getAlbumListeningHistory, getAlbumPlayBounds } from '@/lib/scrobbles'
 
 export const dynamic = 'force-dynamic'
+
+const EVENT_LABELS: Record<AlbumEventKind, string> = {
+  created: 'Dodano do biblioteki',
+  removed: 'Usunięto z biblioteki',
+  rating: 'Zmieniono ocenę',
+  status: 'Zmieniono status',
+  favorite: 'Zmieniono ulubione',
+  review: 'Zmieniono recenzję',
+  notes: 'Zmieniono notatki',
+}
 
 function formatDuration(ms: number | null) {
   if (!ms) return '—'
@@ -91,150 +96,112 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
   return (
     <>
       <AppNav username={session.name} />
-      <main className="mx-auto max-w-6xl px-6 py-8">
+      <main className="mx-auto max-w-7xl px-5 py-6 sm:px-8 sm:py-8 lg:px-10">
         <Link
           href={inLibrary ? '/library' : '/discover?view=catalog'}
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition hover:text-foreground"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm text-muted-foreground underline-offset-4 transition hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ArrowLeft className="size-4" />
+          <ArrowLeft aria-hidden="true" className="size-4" />
           {inLibrary ? 'Wróć do biblioteki' : 'Wróć do katalogu'}
         </Link>
 
-        {!inLibrary ? (
-          <p className="mt-4 inline-flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm text-primary">
-            <LibraryIcon className="size-4" />
-            Ten album jest w katalogu SONORA, ale nie w Twojej bibliotece.
-          </p>
-        ) : null}
+        <header className="mt-5 grid items-center gap-8 rounded-[1.75rem] border border-border/70 bg-card/25 p-4 sm:p-7 md:grid-cols-[minmax(250px,0.85fr)_1.15fr] md:gap-10 lg:p-10">
+          <div className="mx-auto w-full max-w-[390px]">
+            <AlbumCover
+              src={album.cover_url}
+              alt={`${album.title} — okładka`}
+              className="aspect-square w-full rounded-xl shadow-2xl shadow-black/35"
+              iconClassName="size-12"
+            />
+          </div>
 
-        <header className="mt-6 flex flex-wrap gap-6">
-          <AlbumCover
-            src={album.cover_url}
-            alt={album.title}
-            // Scales down on a phone: a 192px cover next to the metadata column
-            // was wider than the viewport.
-            className="size-32 shrink-0 rounded-2xl sm:size-40 md:size-48"
-            iconClassName="size-10"
-          />
+          <div className="min-w-0 py-2 md:py-5">
+            <h1 className="font-display max-w-[15ch] text-4xl font-semibold leading-[1.02] tracking-[-0.04em] text-balance sm:text-5xl lg:text-6xl">
+              {album.title}
+            </h1>
+            <p className="mt-3 text-xl text-muted-foreground sm:text-2xl">{album.artist}</p>
 
-          <div className="w-full min-w-0 flex-1 space-y-4">
-            <div>
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-balance">
-                {album.title}
-              </h1>
-              <p className="mt-1 text-lg text-muted-foreground">{album.artist}</p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              {mine ? (
-                <span className="rounded-md bg-primary/15 px-2 py-1 text-primary">
-                  {STATUS_LABELS[mine.status]}
-                </span>
-              ) : null}
-              {album.year ? (
-                <span className="rounded-md bg-muted px-2 py-1">{album.year}</span>
-              ) : null}
+            <div className="mt-5 flex flex-wrap items-center gap-2 text-xs">
+              {album.year ? <span className="rounded-md bg-muted px-2.5 py-1.5">{album.year}</span> : null}
               {album.category ? (
-                <span className="rounded-md bg-primary/15 px-2 py-1 text-primary">
-                  {album.category}
-                </span>
+                <span className="rounded-md bg-primary/12 px-2.5 py-1.5 text-primary">{album.category}</span>
               ) : null}
-              {album.genre ? (
-                <span className="rounded-md bg-muted px-2 py-1">{album.genre}</span>
-              ) : null}
-              {album.release_type ? (
-                <span className="rounded-md bg-muted px-2 py-1">{album.release_type}</span>
-              ) : null}
-              {mine?.is_favorite ? (
-                <span className="rounded-md bg-primary/15 px-2 py-1 text-primary">Ulubiony</span>
-              ) : null}
+              {album.genre ? <span className="rounded-md bg-muted px-2.5 py-1.5">{album.genre}</span> : null}
+              {album.release_type ? <span className="rounded-md bg-muted px-2.5 py-1.5">{album.release_type}</span> : null}
+              {mine?.is_favorite ? <span className="rounded-md bg-primary/12 px-2.5 py-1.5 text-primary">Ulubiony</span> : null}
             </div>
 
-            <dl className="grid gap-3 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Disc3 className="size-3.5" />
-                  Utwory
-                </dt>
-                <dd className="mt-0.5 font-display text-xl font-semibold">
+            <dl className="mt-7 grid grid-cols-3 border-y border-border/70 py-4">
+              <div className="pr-2">
+                <dt className="text-xs text-muted-foreground">Scrobble’e Last.fm</dt>
+                <dd className="font-display mt-1 text-xl font-semibold tabular-nums">
+                  {bounds.total.toLocaleString('pl-PL')}
+                </dd>
+              </div>
+              <div className="border-l border-border/70 px-3">
+                <dt className="text-xs text-muted-foreground">Utwory</dt>
+                <dd className="font-display mt-1 text-xl font-semibold tabular-nums">
                   {(album.track_count ?? tracks.length) || '—'}
                 </dd>
               </div>
-              <div>
-                <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Clock className="size-3.5" />
-                  Czas trwania
-                </dt>
-                <dd className="mt-0.5 font-display text-xl font-semibold">
+              <div className="border-l border-border/70 pl-3">
+                <dt className="text-xs text-muted-foreground">Czas albumu</dt>
+                <dd className="font-display mt-1 text-xl font-semibold tabular-nums">
                   {formatDuration(album.duration_ms)}
                 </dd>
               </div>
-              {mine ? (
-                <div>
-                  <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Music4 className="size-3.5" />
-                    Odsłuchy
-                  </dt>
-                  <dd className="mt-0.5 font-display text-xl font-semibold">
-                    {mine.played_count}
-                  </dd>
-                </div>
-              ) : null}
             </dl>
+            <p className="mt-2 max-w-[65ch] text-xs leading-5 text-muted-foreground">
+              Scrobble potwierdza zarejestrowany utwór, nie pełne przesłuchanie albumu.
+            </p>
 
-            {/* Membership is the only thing that changes here. */}
-            <LibraryToggle
-              albumId={id}
-              inLibrary={inLibrary}
-              title={album.title}
-            />
-
-            {mine ? (
-              <AlbumQuickActions
-                id={id}
-                rating={mine.rating}
-                status={mine.status}
-                favorite={mine.is_favorite}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Ocena, status i ulubione pojawią się tutaj po dodaniu albumu do biblioteki.
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              {mine ? (
-                <span>Dodano: {new Date(mine.created_at).toLocaleDateString('pl-PL')}</span>
-              ) : null}
-              {bounds.firstUts ? (
-                <span>
-                  Pierwsze odsłuchanie:{' '}
-                  {new Date(bounds.firstUts * 1000).toLocaleDateString('pl-PL')}
-                </span>
-              ) : null}
-              {bounds.lastUts ? (
-                <span>
-                  Ostatnie odsłuchanie:{' '}
-                  {new Date(bounds.lastUts * 1000).toLocaleDateString('pl-PL')}
-                </span>
-              ) : null}
+            <div className="mt-7 flex flex-wrap items-end justify-between gap-4">
+              <div className="min-w-0">
+                <p className="font-display text-lg font-semibold tracking-tight">Twoja biblioteka</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {mine ? `Dodano ${new Date(mine.created_at).toLocaleDateString('pl-PL')}` : 'Wspólny album katalogowy; jeszcze nie zapisany u Ciebie.'}
+                </p>
+              </div>
+              <LibraryToggle albumId={id} inLibrary={inLibrary} title={album.title} />
             </div>
 
-            {album.mbid ? (
-              <a
-                href={`https://musicbrainz.org/release-group/${album.mbid}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-muted-foreground transition hover:text-foreground"
-              >
-                Zobacz w MusicBrainz
-                <ExternalLink className="size-3" />
-              </a>
+            {mine ? (
+              <div className="mt-5 border-t border-border/70 pt-5">
+                <p className="mb-3 text-xs text-muted-foreground">
+                  Ocena i status to Twoje oznaczenia; nie zmieniają wspólnego katalogu.
+                </p>
+                <AlbumQuickActions
+                  id={id}
+                  rating={mine.rating}
+                  status={mine.status}
+                  favorite={mine.is_favorite}
+                />
+              </div>
             ) : null}
+
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+              {bounds.firstUts ? (
+                <span>Pierwszy scrobble: {new Date(bounds.firstUts * 1000).toLocaleDateString('pl-PL')}</span>
+              ) : null}
+              {bounds.lastUts ? (
+                <span>Ostatni scrobble: {new Date(bounds.lastUts * 1000).toLocaleDateString('pl-PL')}</span>
+              ) : null}
+              {album.mbid ? (
+                <a
+                  href={`https://musicbrainz.org/release-group/${album.mbid}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-10 items-center gap-1 underline-offset-4 transition hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  MusicBrainz
+                  <ExternalLink aria-hidden="true" className="size-3" />
+                </a>
+              ) : null}
+            </div>
           </div>
         </header>
 
-        <div className="mt-10 grid gap-8 lg:grid-cols-[1.4fr_1fr]">
+        <div className="mt-14 grid gap-10 lg:grid-cols-[1.35fr_0.85fr] lg:gap-16">
           <section>
             <h2 className="font-display flex items-center gap-2 text-lg font-semibold tracking-tight">
               <NotebookPen className="size-4 text-primary" />
@@ -264,15 +231,15 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
                 Brak tracklisty. Po dodaniu do biblioteki możesz ją pobrać z MusicBrainz.
               </p>
             ) : (
-              <ol className="mt-3 divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card/40">
+              <ol className="mt-4 divide-y divide-border/60 border-y border-border/70">
                 {tracks.map((track) => (
-                  <li key={track.id} className="flex items-center gap-4 px-4 py-2.5 text-sm">
-                    <span className="w-6 shrink-0 text-right text-muted-foreground">
+                  <li key={track.id} className="flex min-h-12 items-center gap-4 py-2.5 text-sm">
+                    <span className="w-7 shrink-0 text-right font-display text-xs tabular-nums text-muted-foreground">
                       {track.position}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{track.title}</span>
                     {track.play_count > 0 ? (
-                      <span className="shrink-0 rounded-md bg-primary/15 px-1.5 py-0.5 text-xs text-primary">
+                      <span className="shrink-0 text-xs tabular-nums text-primary">
                         {track.play_count}×
                       </span>
                     ) : null}
@@ -292,12 +259,12 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
                 Brak zapisanych odtworzeń. Uruchom synchronizację Last.fm w panelu.
               </p>
             ) : (
-              <ul className="mt-3 divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card/40">
+              <ul className="mt-4 divide-y divide-border/60 border-y border-border/70">
                 {history.map((entry) => (
-                  <li key={entry.id} className="flex items-center gap-3 px-4 py-2 text-sm">
-                    <Music4 className="size-3.5 shrink-0 text-muted-foreground" />
+                  <li key={entry.id} className="flex min-h-11 items-center gap-3 py-2 text-sm">
+                    <Music4 aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
                     <span className="min-w-0 flex-1 truncate">{entry.track}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                       {new Date(entry.uts * 1000).toLocaleString('pl-PL')}
                     </span>
                   </li>
@@ -316,97 +283,70 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
                 Brak podobnych albumów w katalogu.
               </p>
             ) : (
-              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+              <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 sm:gap-x-5">
                 {similar.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="flex gap-3 rounded-xl border border-border/60 bg-background/40 p-3"
-                  >
-                    <Link href={`/album/${entry.id}`} className="shrink-0">
+                  <li key={entry.id} className="min-w-0">
+                    <Link href={`/album/${entry.id}`} className="group block min-h-11 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <AlbumCover
                         src={entry.cover_url}
                         alt={entry.title}
-                        className="size-14 rounded-lg"
-                        iconClassName="size-4"
+                        className="aspect-square w-full rounded-md transition-transform duration-300 group-hover:-translate-y-1"
+                        iconClassName="size-7"
                       />
-                    </Link>
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        href={`/album/${entry.id}`}
-                        className="block truncate text-sm font-medium hover:underline"
-                      >
-                        {entry.title}
-                      </Link>
-                      <p className="truncate text-xs text-muted-foreground">
+                      <span className="mt-2 block truncate text-sm font-medium group-hover:underline">{entry.title}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
                         {entry.artist}
                         {entry.year ? ` · ${entry.year}` : ''}
-                      </p>
+                      </span>
                       {entry.category ? (
-                        <p className="mt-0.5 text-[0.65rem] tracking-[0.18em] text-primary uppercase">
+                        <span className="mt-1 block text-xs text-primary">
                           {entry.category}
-                        </p>
+                        </span>
                       ) : null}
-                    </div>
+                    </Link>
                   </li>
                 ))}
               </ul>
             )}
           </section>
 
-          <section className="space-y-6">
-            <div className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
-              <h2 className="font-display text-lg font-semibold tracking-tight">
-                Źródło danych
-              </h2>
-              <dl className="mt-3 space-y-2 text-sm">
-                <div className="flex items-start gap-2">
-                  <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <div>
-                    <dt className="font-medium">Katalog SONORA</dt>
-                    <dd className="text-muted-foreground">
-                      Metadane albumu — wykonawca, rok, okładka, gatunek, kategoria puli.
-                    </dd>
-                  </div>
+          <section className="space-y-9">
+            <div>
+              <h2 className="font-display text-xl font-semibold tracking-tight">Trzy warstwy albumu</h2>
+              <dl className="mt-4 divide-y divide-border/70 border-y border-border/70 text-sm">
+                <div className="py-4">
+                  <dt className="font-medium">Wspólny katalog SONORA</dt>
+                  <dd className="mt-1 leading-6 text-muted-foreground">
+                    Okładka i metadane albumu — wspólne dla wszystkich.
+                  </dd>
                 </div>
-                <div className="flex items-start gap-2">
-                  {inLibrary ? (
-                    <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                  ) : (
-                    <Plus className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                  )}
-                  <div>
-                    <dt className="font-medium">Twoja biblioteka</dt>
-                    <dd className="text-muted-foreground">
-                      {inLibrary
-                        ? 'Ocena, status, recenzja — wyłącznie Twoje dane.'
-                        : 'Będziesz mógł oceniać i oznaczać albumy po dodaniu.'}
-                    </dd>
-                  </div>
+                <div className="py-4">
+                  <dt className="font-medium">Twoja biblioteka</dt>
+                  <dd className="mt-1 leading-6 text-muted-foreground">
+                    {inLibrary
+                      ? 'Status, ocena, ulubione i notatki są prywatne.'
+                      : 'Dodaj album, aby zapisać własny status i opinię.'}
+                  </dd>
                 </div>
-                <div className="flex items-start gap-2">
-                  <Music4 className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <div>
-                    <dt className="font-medium">Last.fm</dt>
-                    <dd className="text-muted-foreground">
-                      Historia odsłuchów — niezależna od tego, czy masz album w bibliotece.
-                    </dd>
-                  </div>
+                <div className="py-4">
+                  <dt className="font-medium">Last.fm</dt>
+                  <dd className="mt-1 leading-6 text-muted-foreground">
+                    Scrobble’e pokazują zarejestrowane utwory, niekoniecznie cały album.
+                  </dd>
                 </div>
               </dl>
             </div>
 
             {inLibrary && events.length > 0 ? (
-              <div className="rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
-                <h2 className="font-display text-lg font-semibold tracking-tight">
-                  Historia zmian
-                </h2>
-                <ul className="mt-3 space-y-1.5 text-sm">
+              <div>
+                <h2 className="font-display text-xl font-semibold tracking-tight">Historia zmian</h2>
+                <ul className="mt-4 divide-y divide-border/70 border-y border-border/70 text-sm">
                   {events.slice(0, 8).map((event) => (
-                    <li key={event.id} className="flex items-baseline gap-3">
-                      <span className="w-20 shrink-0 text-xs text-muted-foreground">
+                    <li key={event.id} className="flex min-h-11 items-center gap-3 py-2">
+                      <span className="w-20 shrink-0 text-xs tabular-nums text-muted-foreground">
                         {new Date(event.createdAt).toLocaleDateString('pl-PL')}
                       </span>
-                      <span className="min-w-0 flex-1 truncate">{event.kind}</span>
+                      <span className="min-w-0 flex-1 truncate">{EVENT_LABELS[event.kind]}</span>
                     </li>
                   ))}
                 </ul>

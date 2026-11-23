@@ -1,4 +1,4 @@
-import { asUser, asUserOne, q } from '@/lib/db'
+import { asInstance, asUser, asUserOne, q } from '@/lib/db'
 
 /**
  * SONORA CATALOG — the global pool of albums.
@@ -248,6 +248,28 @@ export async function getCatalogSize(username: string) {
     q(`select count(*)::int as n from public.albums`, []),
   ])
   return row?.n ?? 0
+}
+
+/** A small, artwork-only sample from the shared catalog for the public home. */
+export async function getCatalogHighlights(limit = 4) {
+  const [rows] = await asInstance([
+    q(
+      `select id, title, artist, year, cover_url
+       from public.albums
+       where cover_url is not null and cover_url <> ''
+       order by updated_at desc, lower(artist), lower(title)
+       limit $1`,
+      [Math.min(Math.max(limit, 1), 8)],
+    ),
+  ])
+
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    title: String(row.title),
+    artist: String(row.artist),
+    year: toNumber(row.year),
+    coverUrl: String(row.cover_url),
+  }))
 }
 
 /**

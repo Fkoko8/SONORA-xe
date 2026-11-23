@@ -6,6 +6,7 @@ import { Check, Database, Download, LoaderCircle, LogOut, Radio, RotateCcw, Save
 import type { SyncActionState } from '@/app/actions'
 import {
   importDataAction,
+  importScrobbledAlbumsAction,
   resetPreferencesAction,
   saveLibraryPreferencesAction,
   saveRouletteFiltersAction,
@@ -304,6 +305,49 @@ export function MatchPanel({ unmatched }: { unmatched: number }) {
             <Radio className="size-4" />
           )}
           {complete ? 'Wszystko dopasowane' : 'Dopasuj z Last.fm'}
+        </button>
+        {state.message ? <span className="text-xs text-muted-foreground">{state.message}</span> : null}
+      </div>
+
+      <Feedback state={state} />
+    </form>
+  )
+}
+
+export function ScrobbledAlbumImportPanel({ pendingAlbums }: { pendingAlbums: number }) {
+  const [state, formAction, pending] = useActionState(importScrobbledAlbumsAction, initial)
+  const complete = pendingAlbums === 0
+
+  return (
+    <form action={formAction} className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 ${
+            complete
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+              : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+          }`}
+        >
+          <span className={`size-1.5 rounded-full ${complete ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+          {complete ? 'Historia zaimportowana' : `${pendingAlbums} albumów czeka na import`}
+        </span>
+      </div>
+
+      <p className="text-sm text-muted-foreground">
+        Nowe albumy ze scrobble’i trafiają do wspólnego katalogu SONORA i Twojej biblioteki
+        jako „Odsłuchane”. Last.fm uzupełnia dostępne okładki, identyfikatory, lata i liczbę
+        utworów. Jeśli API nie ma metadanych, zapisujemy samą nazwę i wykonawcę ze scrobble’a;
+        kategoria ruletki pozostaje nieprzypisana.
+      </p>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={pending || complete}
+          className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/85 disabled:opacity-60"
+        >
+          {pending ? <LoaderCircle className="size-4 animate-spin" /> : <Radio className="size-4" />}
+          {pending ? 'Importuję…' : complete ? 'Brak albumów do importu' : 'Importuj następną partię'}
         </button>
         {state.message ? <span className="text-xs text-muted-foreground">{state.message}</span> : null}
       </div>

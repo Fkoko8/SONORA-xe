@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import { getLibraryStats, listAlbums } from '@/lib/albums'
+import { importScrobbledAlbums } from '@/lib/album-match'
 import { getArtistImages, portraitFor } from '@/lib/artist-image'
 import { getRecentlyRated } from '@/lib/album-events'
 import { markCredentialsOwner, resolveCredentials, saveCredentials } from '@/lib/app-settings'
@@ -281,6 +282,16 @@ export async function syncNowAction(
   try {
     const user = await getUserInfo(session).catch(() => null)
     const result = await syncScrobbles(session, Number(user?.playcount ?? 0) || undefined)
+    let albumImport: Awaited<ReturnType<typeof importScrobbledAlbums>> | null = null
+    let albumImportError: string | null = null
+    try {
+      // Keep the interactive sync bounded; Settings can drain older history in
+      // larger batches while new scrobbles continue to import automatically.
+      albumImport = await importScrobbledAlbums(session.name, session, { limit: 3 })
+    } catch (error) {
+      albumImportError = messageFor(error)
+      console.error('[lastfm] scrobbled album import failed', error)
+    }
 
     revalidatePath('/dashboard')
     revalidatePath('/statistics')
@@ -291,12 +302,27 @@ export async function syncNowAction(
     revalidatePath('/journey')
     revalidatePath('/settings')
 
-    return {
-      message:
-        result.inserted === 0
-          ? 'Brak nowych scrobble\'i — biblioteka jest aktualna.'
-          : `Zsynchronizowano ${result.inserted} nowych scrobble\'i (powiązano ${result.linked} albumów).`,
+    const messages = [
+      result.inserted === 0
+        ? 'Brak nowych scrobble\'i.'
+        : `Zsynchronizowano ${result.inserted} nowych scrobble\'i (powiązano ${result.linked} albumów).`,
+    ]
+    if (albumImport && albumImport.scanned > 0) {
+      messages.push(
+        `Dodano ${albumImport.catalogAdded} albumów do katalogu i ${albumImport.libraryAdded} do biblioteki.`,
+      )
+      if (albumImport.metadataMissing > 0) {
+        messages.push(`${albumImport.metadataMissing} albumów dodano bez metadanych Last.fm.`)
+      }
+      if (albumImport.failed > 0) {
+        messages.push(`${albumImport.failed} albumów zostawiono do ponowienia.`)
+      }
     }
+    if (albumImport && albumImport.remaining > 0) {
+      messages.push(`W historii czeka jeszcze ${albumImport.remaining} albumów — synchronizuj ponownie, aby kontynuować.`)
+    }
+    if (albumImportError) messages.push(`Import albumów nie powiódł się: ${albumImportError}`)
+    return { message: messages.join(' ') }
   } catch (error) {
     const message = messageFor(error)
     try {

@@ -20,7 +20,12 @@ import {
 import { resolveCredentials } from '@/lib/app-settings'
 import { requireAccount } from '@/lib/auth'
 import { seedCatalogue } from '@/lib/rock-catalogue'
-import { MATCH_BATCH_SIZE, matchAlbumsWithLastfm } from '@/lib/album-match'
+import {
+  importScrobbledAlbums,
+  MATCH_BATCH_SIZE,
+  matchAlbumsWithLastfm,
+  SCROBBLE_IMPORT_BATCH_SIZE,
+} from '@/lib/album-match'
 export type SettingsState = { error?: string; message?: string }
 
 const preferencesSchema = z.object({
@@ -500,6 +505,49 @@ export async function matchLastfmAction(
   } catch (error) {
     return {
       error: error instanceof Error ? error.message : 'Nie udało się dopasować albumów.',
+    }
+  }
+}
+
+/** Imports the next bounded batch of album identities found in stored scrobbles. */
+export async function importScrobbledAlbumsAction(
+  _prev: SettingsState,
+  _formData: FormData,
+): Promise<SettingsState> {
+  const session = await requireSession()
+
+  try {
+    const result = await importScrobbledAlbums(session.name, session, {
+      limit: SCROBBLE_IMPORT_BATCH_SIZE,
+    })
+
+    revalidatePath('/settings')
+    revalidatePath('/catalog')
+    revalidatePath('/discover')
+    revalidatePath('/library')
+    revalidatePath('/played')
+    revalidatePath('/unplayed')
+    revalidatePath('/roulette')
+    revalidatePath('/dashboard')
+    revalidatePath('/journey')
+    revalidatePath('/statistics')
+
+    if (result.scanned === 0) {
+      return { message: 'Wszystkie albumy ze scrobble’i mają już rekord w katalogu SONORA.' }
+    }
+
+    const parts = [
+      `Przetworzono ${result.scanned}: ${result.catalogAdded} nowych w katalogu, ${result.libraryAdded} dodanych do biblioteki jako odsłuchane.`,
+    ]
+    if (result.metadataMissing > 0) {
+      parts.push(`${result.metadataMissing} dodano bez metadanych — zachowano nazwę z Last.fm.`)
+    }
+    if (result.failed > 0) parts.push(`${result.failed} pozostawiono do ponowienia.`)
+    if (result.remaining > 0) parts.push(`Pozostało ${result.remaining}; uruchom kolejną partię.`)
+    return { message: parts.join(' ') }
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : 'Nie udało się importować albumów ze scrobble’i.',
     }
   }
 }

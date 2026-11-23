@@ -91,7 +91,9 @@ const collections = await import('@/lib/collections')
 const catalog = await import('@/lib/catalog')
 const roulette = await import('@/lib/roulette')
 const events = await import('@/lib/album-events')
+const albumMatch = await import('@/lib/album-match')
 const scrobbles = await import('@/lib/scrobbles')
+const { LastfmError, mapAlbumInfoRecord } = await import('@/lib/lastfm')
 
 const A = 'functional_user_a'
 const B = 'functional_user_b'
@@ -604,6 +606,83 @@ check(
   0,
 )
 
+console.log('\n14b  automatic import of new scrobbled albums')
+
+const singleItemMetadata = mapAlbumInfoRecord({
+  name: 'Single Item Album',
+  artist: 'E2E Auto Import',
+  image: { size: 'large', '#text': 'https://lastfm-img.example/single-item.jpg' },
+  tags: { tag: { name: 'alternative rock' } },
+  tracks: { track: { name: 'Only Track' } },
+  releasedate: '12 May 2002, 00:00',
+})
+check('Last.fm single-item image response is normalized', singleItemMetadata.coverUrl, 'https://lastfm-img.example/single-item.jpg')
+check('Last.fm single-item tag response is normalized', singleItemMetadata.tags[0], 'alternative rock')
+check('Last.fm single-item track response is counted', singleItemMetadata.trackCount, 1)
+check('Last.fm release date provides its year', singleItemMetadata.year, 2002)
+
+await owner.query(
+  `insert into public.scrobbles (username, uts, artist, album, track)
+   values ($1, $2, 'E2E Auto Import', 'Album With Metadata', 'Known Track'),
+          ($1, $3, 'E2E Auto Import', 'Album Without Metadata', 'Unknown Track')`,
+  [A, Math.floor(Date.now() / 1000) + 10, Math.floor(Date.now() / 1000) + 11],
+)
+
+const importedBatch = await albumMatch.importScrobbledAlbums(
+  A,
+  { apiKey: 'test', apiSecret: 'test' },
+  {
+    limit: 5,
+    dependencies: {
+      getAlbumInfo: async (_credentials, _artist, albumName) => {
+        if (albumName === 'Album Without Metadata') {
+          throw new LastfmError('Album is not in Last.fm', 6)
+        }
+        return {
+          name: 'Album With Metadata',
+          artist: 'E2E Auto Import',
+          mbid: null,
+          coverUrl: 'https://lastfm-img.example/auto-import.jpg',
+          releasedate: '25 Apr 2001, 00:00',
+          year: 2001,
+          trackCount: 8,
+          tags: ['alternative rock'],
+        }
+      },
+      resolveRelease: async () => null,
+      searchExactReleaseGroups: async () => [],
+      sleep: async () => {},
+    },
+  },
+)
+
+check('both new scrobbled album identities are processed', importedBatch.scanned, 2)
+check('the missing API match is still imported from scrobble names', importedBatch.catalogAdded, 2)
+check('both scrobbled albums join the personal library', importedBatch.libraryAdded, 2)
+check('the Last.fm miss is reported without inventing metadata', importedBatch.metadataMissing, 1)
+check('all imported identities are linked and leave the queue', importedBatch.remaining, 0)
+
+const importedWithData = await catalog.findCatalogByArtistTitle(A, 'E2E Auto Import', 'Album With Metadata')
+check('Last.fm cover metadata is stored on the new catalog record', importedWithData?.cover_url, 'https://lastfm-img.example/auto-import.jpg')
+check('Last.fm release year metadata is stored on the new catalog record', importedWithData?.year, 2001)
+check('the matched scrobble makes the album listened', (await albums.getAlbum(A, importedWithData.id))?.status, 'listened')
+
+const importedWithoutData = await catalog.findCatalogByArtistTitle(A, 'E2E Auto Import', 'Album Without Metadata')
+check('the bare catalog record does not invent cover data', importedWithoutData?.cover_url, null)
+check('the unresolvable album remains in the library as listened', (await albums.getAlbum(A, importedWithoutData.id))?.status, 'listened')
+
+const repeatedImport = await albumMatch.importScrobbledAlbums(
+  A,
+  { apiKey: 'test', apiSecret: 'test' },
+  { limit: 5, dependencies: { sleep: async () => {} } },
+)
+check('the importer is idempotent after the new catalog rows exist', repeatedImport.scanned, 0)
+
+await owner.query(`delete from public.album_events where username = $1 and album_id in (select id from public.albums where artist = 'E2E Auto Import')`, [A])
+await owner.query(`delete from public.library_albums where username = $1 and album_id in (select id from public.albums where artist = 'E2E Auto Import')`, [A])
+await owner.query(`delete from public.scrobbles where username = $1 and artist = 'E2E Auto Import'`, [A])
+await owner.query(`delete from public.albums where artist = 'E2E Auto Import'`)
+
 /* --- 15 -------------------------------------------------------------- */
 
 console.log('\n15  Top Artists carry real images')
@@ -856,9 +935,10 @@ for (let attempt = 0; attempt < 5; attempt += 1) {
 assert('and the draw still returns something', drawnCount > 0, true)
 await roulette.clearDrawHistory(A)
 
-for (const id of [panelOne.id, panelTwo.id, panelThree.id]) {
+for (const id of [panelOne.id, panelTwo.id, panelThree.id, panelFour.id]) {
   await albums.removeFromLibrary(A, id)
 }
+await owner.query(`delete from public.scrobbles where username = $1 and artist = 'E2E Panel'`, [A])
 await owner.query(`delete from public.albums where artist like 'E2E Panel%'`)
 
 /* --- 17  artist artwork comes from album covers ---------------------- */
