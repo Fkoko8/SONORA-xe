@@ -220,32 +220,45 @@ export async function linkScrobbles(username: string, albumId?: string) {
          where album_id is not null
          group by album_id
        ), previous as materialized (
-         select l.username, l.album_id, l.status, agg.n, agg.last_uts
+         select l.username, l.album_id, l.status, l.status_manually_set,
+                coalesce(agg.n, 0)::int as n, agg.last_uts
          from public.library_albums l
-         join aggregates agg on agg.album_id = l.album_id
-         where l.played_count is distinct from agg.n
+         left join aggregates agg on agg.album_id = l.album_id
+         where l.played_count is distinct from coalesce(agg.n, 0)
             or l.last_played_at is distinct from agg.last_uts
-            or (agg.n > 0 and l.status in ('want_to_listen', 'listening'))
+            or (
+              not l.status_manually_set
+              and (
+                (coalesce(agg.n, 0) > 0 and l.status in ('want_to_listen', 'listening'))
+                or (coalesce(agg.n, 0) = 0 and l.status = 'listened')
+              )
+            )
          for update of l
        ), updated as (
          update public.library_albums l
          set played_count = previous.n,
              last_played_at = previous.last_uts,
              status = case
-               when previous.n > 0 and previous.status in ('want_to_listen', 'listening')
+               when not previous.status_manually_set
+                    and previous.n > 0
+                    and previous.status in ('want_to_listen', 'listening')
                  then 'listened'
+               when not previous.status_manually_set
+                    and previous.n = 0
+                    and previous.status = 'listened'
+                 then 'want_to_listen'
                else previous.status
              end,
              updated_at = now()
          from previous
          where l.username = previous.username and l.album_id = previous.album_id
-         returning l.username, l.album_id
+         returning l.username, l.album_id, l.status
        ), status_events as (
          insert into public.album_events (username, album_id, kind, old_value, new_value)
-         select previous.username, previous.album_id, 'status', previous.status, 'listened'
+         select previous.username, previous.album_id, 'status', previous.status, updated.status
          from previous
          join updated using (username, album_id)
-         where previous.n > 0 and previous.status in ('want_to_listen', 'listening')
+         where previous.status is distinct from updated.status
          returning username, album_id
        )
        select updated.album_id
