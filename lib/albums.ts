@@ -361,7 +361,13 @@ export async function replaceAlbumTracks(
   albumId: string,
   tracks: Array<{ position: number; title: string; durationMs: number | null }>,
 ) {
-  const statements = [q(`delete from public.album_tracks where album_id = $1`, [albumId])]
+  const statements = [
+    q(
+      `delete from public.album_tracks
+       where username = $1 and album_id = $2`,
+      [username, albumId],
+    ),
+  ]
 
   for (const track of tracks) {
     statements.push(
