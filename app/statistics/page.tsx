@@ -278,7 +278,7 @@ export default async function StatisticsPage() {
           <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
             <p className="text-xs tracking-[0.12em] text-muted-foreground uppercase">Sesje słuchania</p>
             <p className="font-display mt-2 text-2xl font-semibold">{formatNumber(analytics.sessions.count)}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Nowa sesja po przerwie dłuższej niż 30 minut</p>
+            <p className="mt-1 text-xs text-muted-foreground">Najdłuższa: {analytics.sessions.longestScrobbles} scrobble’i · {formatDuration(analytics.sessions.longestDurationMs)} między pierwszym i ostatnim wpisem</p>
           </div>
           <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
             <p className="text-xs tracking-[0.12em] text-muted-foreground uppercase">Średnia aktywnego dnia</p>
