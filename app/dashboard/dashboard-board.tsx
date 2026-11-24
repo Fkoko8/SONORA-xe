@@ -110,7 +110,7 @@ export function DashboardBoard({
                 return (
                   <li key={item.id} className="flex min-w-0 items-center gap-3 py-3 first:pt-0 last:pb-0">
                     {item.albumId ? (
-                      <Link href={`/album/${item.albumId}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <Link href={`/album/${item.albumId}`} prefetch={false} className="flex min-w-0 flex-1 items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         {row}
                       </Link>
                     ) : (
@@ -150,11 +150,11 @@ export function DashboardBoard({
             <ul className="mt-4 grid gap-x-6 sm:grid-cols-2">
               {queue.slice(0, 6).map((album) => (
                 <li key={album.id} className="flex min-w-0 items-center gap-3 border-b border-border/60 py-3">
-                  <Link href={`/album/${album.id}`} className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Link href={`/album/${album.id}`} prefetch={false} className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <AlbumCover src={album.cover_url} alt={album.title} className="size-12 rounded-md" iconClassName="size-4" />
                   </Link>
                   <span className="min-w-0 flex-1">
-                    <Link href={`/album/${album.id}`} className="block truncate text-sm font-medium underline-offset-4 hover:underline">
+                    <Link href={`/album/${album.id}`} prefetch={false} className="block truncate text-sm font-medium underline-offset-4 hover:underline">
                       {album.title}
                     </Link>
                     <span className="block truncate text-xs text-muted-foreground">{album.artist}</span>
@@ -179,11 +179,11 @@ export function DashboardBoard({
               <ul className="mt-4 divide-y divide-border/70">
                 {recentlyAdded.slice(0, 4).map((album) => (
                   <li key={album.id} className="flex min-w-0 items-center gap-3 py-3 first:pt-0">
-                    <Link href={`/album/${album.id}`} className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <Link href={`/album/${album.id}`} prefetch={false} className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <AlbumCover src={album.cover_url} alt={album.title} className="size-11 rounded-md" iconClassName="size-4" />
                     </Link>
                     <span className="min-w-0 flex-1">
-                      <Link href={`/album/${album.id}`} className="block truncate text-sm font-medium underline-offset-4 hover:underline">{album.title}</Link>
+                      <Link href={`/album/${album.id}`} prefetch={false} className="block truncate text-sm font-medium underline-offset-4 hover:underline">{album.title}</Link>
                       <span className="block truncate text-xs text-muted-foreground">{album.artist}</span>
                     </span>
                   </li>
@@ -204,11 +204,11 @@ export function DashboardBoard({
               <ul className="mt-4 divide-y divide-border/70">
                 {recentlyRated.slice(0, 4).map((album) => (
                   <li key={album.id} className="flex min-w-0 items-center gap-3 py-3 first:pt-0">
-                    <Link href={`/album/${album.id}`} className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <Link href={`/album/${album.id}`} prefetch={false} className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <AlbumCover src={album.coverUrl} alt={album.title} className="size-11 rounded-md" iconClassName="size-4" />
                     </Link>
                     <span className="min-w-0 flex-1">
-                      <Link href={`/album/${album.id}`} className="block truncate text-sm font-medium underline-offset-4 hover:underline">{album.title}</Link>
+                      <Link href={`/album/${album.id}`} prefetch={false} className="block truncate text-sm font-medium underline-offset-4 hover:underline">{album.title}</Link>
                       <span className="block truncate text-xs text-muted-foreground">{album.artist}</span>
                     </span>
                     {album.rating !== null ? <span className="shrink-0 text-sm font-semibold text-primary">{album.rating.toFixed(1)}</span> : null}
