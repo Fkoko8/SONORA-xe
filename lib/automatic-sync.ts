@@ -1,4 +1,4 @@
-import { getLastfmLink, linkToSession } from '@/lib/accounts'
+import { getLastfmLink, linkToSession, type LastfmLink } from '@/lib/accounts'
 import { importScrobbledAlbums } from '@/lib/album-match'
 import { sql } from '@/lib/db'
 import { getSyncState, recordSyncError, syncScrobbles } from '@/lib/scrobbles'
@@ -54,7 +54,7 @@ export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
       continue
     }
 
-    let link
+    let link: LastfmLink | null
     try {
       link = await getLastfmLink(accountId)
     } catch (error) {
