@@ -123,6 +123,9 @@ export default async function StatisticsPage() {
                 : listeningTime.totalScrobbles > 0
                   ? `0 / ${formatNumber(listeningTime.fetchedScrobbles)} pobranych scrobble'i z dopasowaną długością`
                   : 'brak scrobble’i w Last.fm'}
+              {!listeningTime.durationMetadataAvailable
+                ? ' · brak tabeli metadanych długości — uruchom pnpm db:migrate'
+                : ''}
               {!listeningTime.historyComplete
                 ? ` · pobrano ${formatNumber(listeningTime.fetchedScrobbles)} z ${formatNumber(listeningTime.totalScrobbles)} wpisów Last.fm`
                 : ''}
