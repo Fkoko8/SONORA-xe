@@ -122,7 +122,7 @@ function normalizeMetadataKey(value: string | null | undefined) {
   return (value ?? '')
     .normalize('NFKC')
     .toLocaleLowerCase('en-US')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
 }
 
