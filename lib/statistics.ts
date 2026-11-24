@@ -92,31 +92,6 @@ function toNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-const FROM = `
-  from public.library_albums l
-  join public.albums a on a.id = l.album_id
-`
-
-async function getGenres(username: string): Promise<GenreSlice[]> {
-  const [rows] = await asUser(username, [
-    q(
-      `select a.genre,
-              count(*)::int as albums,
-              coalesce(sum(l.played_count), 0)::int as plays,
-              avg(l.rating)::numeric(4,2) as avg_rating
-       ${FROM}
-       where a.genre is not null and a.genre <> ''
-       group by a.genre order by plays desc, albums desc limit 12`,
-      [],
-    ),
-  ])
-  return (rows as Record<string, unknown>[]).map((row) => ({
-    genre: String(row.genre),
-    albums: toNumber(row.albums) ?? 0,
-    plays: toNumber(row.plays) ?? 0,
-    avgRating: toNumber(row.avg_rating),
-  }))
-}
 
 function normalizeMetadataKey(value: string | null | undefined) {
   return (value ?? '')
@@ -232,6 +207,57 @@ function groupScrobblesByAlbum(scrobbles: LastfmScrobble[]): AlbumScrobbleGroup[
   return [...groups.values()].map(({ dayKeys, ...group }) => ({
     ...group,
     days: dayKeys.size,
+  }))
+}
+
+async function getGenresFromHistory(
+  username: string,
+  scrobbles: LastfmScrobble[],
+): Promise<GenreSlice[]> {
+  const groups = groupScrobblesByAlbum(scrobbles)
+  if (groups.length === 0) return []
+
+  const [rows] = await asUser(username, [
+    q(
+      `with requested as (
+         select *
+         from jsonb_to_recordset($1::jsonb) as item(
+           artist text,
+           album text,
+           scrobbles integer
+         )
+       )
+       select
+         a.genre,
+         count(*)::int as albums,
+         coalesce(sum(requested.scrobbles), 0)::int as plays,
+         avg(l.rating)::numeric(4,2) as avg_rating
+       from requested
+       join public.albums a
+         on lower(btrim(a.artist)) = lower(btrim(requested.artist))
+        and lower(btrim(a.title)) = lower(btrim(requested.album))
+       left join public.library_albums l
+         on l.album_id = a.id and l.username = $2
+       where a.genre is not null and a.genre <> ''
+       group by a.genre
+       order by plays desc, albums desc
+       limit 12`,
+      [
+        JSON.stringify(groups.map(({ artist, album, scrobbles: plays }) => ({
+          artist,
+          album,
+          scrobbles: plays,
+        }))),
+        username,
+      ],
+    ),
+  ])
+
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    genre: String(row.genre),
+    albums: toNumber(row.albums) ?? 0,
+    plays: toNumber(row.plays) ?? 0,
+    avgRating: toNumber(row.avg_rating),
   }))
 }
 
@@ -430,7 +456,6 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
     getLibraryStats(username),
     getAllScrobblesFromLastfm(session),
     listArtists(username),
-    getGenres(username),
     getRatingTrend(username, 12),
     getListenedTrend(username, 12),
     getLongestPostponed(username, 8),
@@ -447,9 +472,10 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
   const topArtistsScrobbled = getTopScrobbledArtistsFromHistory(history.scrobbles, 10)
   const topTracks = getTopScrobbledTracksFromHistory(history.scrobbles, 10)
 
-  const [topAlbums, mostReturned] = await Promise.all([
+  const [topAlbums, mostReturned, genres] = await Promise.all([
     getTopAlbumsFromHistory(username, history.scrobbles, 10),
     getMostReturnedFromHistory(username, history.scrobbles, 8),
+    getGenresFromHistory(username, history.scrobbles),
   ])
 
   // Rating-vs-plays joins user ratings to counts from the live Last.fm history.
