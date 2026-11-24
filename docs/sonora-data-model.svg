@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Jak SONORA łączy historię słuchania, katalog i bibliotekę</title>
+  <desc id="desc">Scrobble z Last.fm dopasowuje album w globalnym katalogu SONORA. Osobna relacja dodaje album do prywatnej biblioteki z własnym statusem, oceną i notatkami.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="560" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#11101A"/>
+      <stop offset="1" stop-color="#08090F"/>
+    </linearGradient>
+    <linearGradient id="pink" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#FF5EBE"/>
+      <stop offset="1" stop-color="#D946EF"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#66D9FF"/>
+      <stop offset="1" stop-color="#7C8CFF"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#B38CFF"/>
+      <stop offset="1" stop-color="#7962F2"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="560" rx="32" fill="url(#bg)"/>
+  <circle cx="168" cy="96" r="115" fill="#F04BAE" opacity=".1" filter="url(#glow)"/>
+  <circle cx="1020" cy="450" r="140" fill="#598BFF" opacity=".09" filter="url(#glow)"/>
+
+  <text x="64" y="67" fill="#F5F2FA" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="23" font-weight="700" letter-spacing="-.4">Jedno archiwum, trzy różne warstwy</text>
+  <text x="64" y="101" fill="#A8A5B3" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15">Dane słuchania, wspólne fakty albumu i Twoje prywatne decyzje pozostają rozdzielone.</text>
+
+  <g transform="translate(64 160)">
+    <rect width="308" height="244" rx="24" fill="#17131F" stroke="#E94DAF" stroke-opacity=".52"/>
+    <rect x="24" y="24" width="44" height="44" rx="14" fill="#F04BAE" fill-opacity=".14"/>
+    <path d="M39 37v16m0-16 13-3v16m-13-8 13-3" stroke="#FF75C7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="24" y="101" fill="#FF78CA" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" letter-spacing="1.5">ŹRÓDŁO SŁUCHANIA</text>
+    <text x="24" y="137" fill="#F5F2FA" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="25" font-weight="700">Last.fm</text>
+    <text x="24" y="172" fill="#C3BFCD" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15">Scrobble’e i historia utworów</text>
+    <text x="24" y="198" fill="#C3BFCD" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15">połączone z albumami.</text>
+    <text x="24" y="224" fill="#8F8B9A" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12">Jeden scrobble ≠ pełny odsłuch albumu.</text>
+  </g>
+
+  <path d="M388 282h42m-10-10 10 10-10 10" stroke="#A99AFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="387" y="254" fill="#AAA2D8" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" text-anchor="middle">dopasowanie</text>
+
+  <g transform="translate(446 160)">
+    <rect width="308" height="244" rx="24" fill="#121620" stroke="#638EFF" stroke-opacity=".52"/>
+    <rect x="24" y="24" width="44" height="44" rx="14" fill="#628DFF" fill-opacity=".14"/>
+    <circle cx="46" cy="46" r="12" stroke="#7BBFFF" stroke-width="2.2"/>
+    <circle cx="46" cy="46" r="4" fill="#7BBFFF"/>
+    <text x="24" y="101" fill="#7BBFFF" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" letter-spacing="1.5">WSPÓLNE FAKTY</text>
+    <text x="24" y="137" fill="#F5F2FA" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="25" font-weight="700">Katalog SONORA</text>
+    <text x="24" y="172" fill="#C3BFCD" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15">Album, wykonawca, okładka,</text>
+    <text x="24" y="198" fill="#C3BFCD" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15">rok i dostępne metadane.</text>
+    <text x="24" y="224" fill="#8F8B9A" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12">Jeden album, wspólny rekord.</text>
+  </g>
+
+  <path d="M770 282h42m-10-10 10 10-10 10" stroke="#A99AFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="769" y="254" fill="#AAA2D8" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" text-anchor="middle">przypisanie</text>
+
+  <g transform="translate(828 160)">
+    <rect width="308" height="244" rx="24" fill="#171322" stroke="#9A79FF" stroke-opacity=".58"/>
+    <rect x="24" y="24" width="44" height="44" rx="14" fill="#9A79FF" fill-opacity=".15"/>
+    <path d="M35 43h22M35 50h15M35 57h19" stroke="#C2A6FF" stroke-width="2.2" stroke-linecap="round"/>
+    <text x="24" y="101" fill="#C2A6FF" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" letter-spacing="1.5">TWOJE DECYZJE</text>
+    <text x="24" y="137" fill="#F5F2FA" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="25" font-weight="700">Moja biblioteka</text>
+    <text x="24" y="172" fill="#C3BFCD" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15">Status, ocena, ulubione,</text>
+    <text x="24" y="198" fill="#C3BFCD" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15">recenzje i własne kolekcje.</text>
+    <text x="24" y="224" fill="#8F8B9A" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12">Prywatne dla Twojego konta.</text>
+  </g>
+
+  <text x="64" y="476" fill="#B9B5C2" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="14">Last.fm opisuje słuchanie.</text>
+  <text x="418" y="476" fill="#B9B5C2" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="14">SONORA porządkuje albumy.</text>
+  <text x="828" y="476" fill="#B9B5C2" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="14">Ty nadajesz im znaczenie.</text>
+  <rect x="64" y="510" width="1072" height="1" fill="#FFFFFF" opacity=".1"/>
+  <text x="64" y="535" fill="#777382" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12">SONORA · osobiste archiwum muzyczne · scrobble’e nie są odtwarzaczem ani dowodem pełnego odsłuchu.</text>
+</svg>
