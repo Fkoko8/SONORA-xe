@@ -144,13 +144,13 @@ export default async function StatisticsPage() {
           <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
             <p className="flex items-center gap-1.5 text-xs tracking-[0.14em] text-muted-foreground uppercase">
               <Music4 className="size-3.5" />
-              Odsłuchy
+              Albumy przesłuchane
             </p>
             <p className="font-display mt-2 text-2xl font-semibold">
-              {formatNumber(stats.totalPlays)}
+              {formatNumber(stats.listenedAlbums)}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {formatNumber(stats.totalAlbums)} albumów w bibliotece
+              oznaczone jako przesłuchane w bibliotece
             </p>
           </div>
         </section>
