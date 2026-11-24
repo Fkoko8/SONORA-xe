@@ -6,7 +6,6 @@ import { redirect } from 'next/navigation'
 
 import { getLibraryStats, listAlbums } from '@/lib/albums'
 import { importScrobbledAlbums } from '@/lib/album-match'
-import { getArtistImages, portraitFor } from '@/lib/artist-image'
 import { getRecentlyRated } from '@/lib/album-events'
 import { markCredentialsOwner, resolveCredentials, saveCredentials } from '@/lib/app-settings'
 import { saveLastfmLink, getAccountSession } from '@/lib/accounts'
@@ -18,11 +17,8 @@ import { getRecentDraws } from '@/lib/roulette'
 import {
   LastfmError,
   authUrl,
-  getLovedTracks,
   getRecentTracks,
   getTopAlbums,
-  getTopArtists,
-  getTopTracks,
   getUserInfo,
   exchangeTokenForSession,
   lfArtistName,
@@ -170,34 +166,21 @@ export async function disconnectAction() {
 /* ------------------------------------------------------------------ */
 
 export async function loadDashboard(session: LastfmSession) {
-  const [user, recent, artists, albums, tracks, loved] = await Promise.all([
+  // The dashboard only renders the account identity, current track and one
+  // top album. The old implementation also fetched top artists, top tracks,
+  // loved tracks and resolved portraits for 12 artists — none were displayed.
+  const [user, recent, albums] = await Promise.all([
     getUserInfo(session).catch(() => null),
-    getRecentTracks(session, 18).catch(() => null),
-    getTopArtists(session, 12).catch(() => []),
-    getTopAlbums(session, 12).catch(() => []),
-    getTopTracks(session, 12).catch(() => []),
-    getLovedTracks(session, 12).catch(() => []),
+    getRecentTracks(session, 2).catch(() => null),
+    getTopAlbums(session, 1).catch(() => []),
   ])
 
-  // Last.fm answers every artist with the same grey stand-in, so an artist's
-  // picture is the cover of one of their albums. Cached, so this costs one
-  // request per artist once and nothing on later renders.
-  const artistImages = await getArtistImages(
-    artists.map((artist) => artist.name),
-    session,
-  )
-
-  const live = recent?.track.find((track) => track['@attr']?.nowplaying === 'true')
+  const nowPlaying = recent?.track.find((track) => track['@attr']?.nowplaying === 'true')
 
   return {
     user,
-    recent: recent?.track ?? [],
-    recentTotal: Number(recent?.['@attr']?.total ?? 0),
-    artists: artists.map((artist) => ({ ...artist, portrait: portraitFor(artist, artistImages) })),
     albums,
-    tracks,
-    loved,
-    nowPlaying: live,
+    nowPlaying,
   }
 }
 
