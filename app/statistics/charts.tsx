@@ -277,6 +277,118 @@ export function RatingTrendChart({
   )
 }
 
+export function ActivityHeatmap({
+  days,
+  maxCount,
+}: {
+  days: Array<{ date: string; count: number }>
+  maxCount: number
+}) {
+  if (days.length === 0) return <EmptyChart message="Brak historii aktywności." />
+
+  const firstDate = days[0]?.date
+  const leading = firstDate
+    ? (new Date(`${firstDate}T12:00:00.000Z`).getUTCDay() + 6) % 7
+    : 0
+  const cells: Array<{ date: string; count: number } | null> = [
+    ...Array.from({ length: leading }, () => null),
+    ...days,
+  ]
+
+  return (
+    <div>
+      <div
+        className="grid w-full gap-1 overflow-x-auto pb-2"
+        style={{
+          gridAutoFlow: 'column',
+          gridTemplateRows: 'repeat(7, 10px)',
+          gridAutoColumns: '10px',
+        }}
+        aria-label="Kalendarz aktywności z ostatnich 365 dni"
+      >
+        {cells.map((day, index) => {
+          if (!day) {
+            return <span key={`empty-${index}`} className="size-[10px]" aria-hidden="true" />
+          }
+          const intensity = maxCount > 0 ? day.count / maxCount : 0
+          return (
+            <span
+              key={day.date}
+              title={`${day.date}: ${day.count} scrobble'i`}
+              aria-label={`${day.date}: ${day.count} scrobble'i`}
+              className="size-[10px] rounded-[3px] bg-primary"
+              style={{ opacity: day.count === 0 ? 0.12 : 0.28 + intensity * 0.72 }}
+            />
+          )
+        })}
+      </div>
+      <div className="mt-2 flex items-center justify-end gap-2 text-[10px] text-muted-foreground">
+        <span>Mniej</span>
+        {[0.12, 0.3, 0.55, 0.8, 1].map((opacity) => (
+          <span
+            key={opacity}
+            className="size-[10px] rounded-[3px] bg-primary"
+            style={{ opacity }}
+            aria-hidden="true"
+          />
+        ))}
+        <span>Więcej</span>
+      </div>
+    </div>
+  )
+}
+
+export function ListeningPatternChart({
+  hours,
+  weekdays,
+}: {
+  hours: Array<{ hour: number; scrobbles: number }>
+  weekdays: Array<{ day: string; dayIndex: number; scrobbles: number }>
+}) {
+  if (hours.every((item) => item.scrobbles === 0)) {
+    return <EmptyChart message="Brak scrobble'i do analizy rytmu słuchania." />
+  }
+
+  return (
+    <div className="grid gap-5">
+      <div>
+        <p className="mb-2 text-xs font-medium text-muted-foreground">Godzina dnia</p>
+        <ResponsiveContainer width="100%" height={150}>
+          <BarChart data={hours} margin={{ top: 4, right: 4, bottom: 0, left: -24 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
+            <XAxis
+              dataKey="hour"
+              tickFormatter={(value) => String(value).padStart(2, '0')}
+              tick={{ fontSize: 9, fill: MUTED }}
+              stroke={GRID}
+              interval={3}
+            />
+            <YAxis tick={{ fontSize: 9, fill: MUTED }} stroke={GRID} allowDecimals={false} />
+            <Tooltip
+              contentStyle={tooltipStyle}
+              labelFormatter={(value) => `${String(value).padStart(2, '0')}:00`}
+              formatter={(value) => [value, "Scrobble'e"]}
+            />
+            <Bar dataKey="scrobbles" name="Scrobble'e" fill={ACCENT} radius={[3, 3, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <div>
+        <p className="mb-2 text-xs font-medium text-muted-foreground">Dzień tygodnia</p>
+        <ResponsiveContainer width="100%" height={130}>
+          <BarChart data={weekdays} margin={{ top: 4, right: 4, bottom: 0, left: -24 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
+            <XAxis dataKey="day" tick={{ fontSize: 10, fill: MUTED }} stroke={GRID} />
+            <YAxis tick={{ fontSize: 9, fill: MUTED }} stroke={GRID} allowDecimals={false} />
+            <Tooltip contentStyle={tooltipStyle} />
+            <Bar dataKey="scrobbles" name="Scrobble'e" fill={BLUE} radius={[3, 3, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  )
+}
+
 function EmptyChart({ message }: { message: string }) {
   return (
     <div className="flex h-[200px] items-center justify-center rounded-xl border border-dashed border-border/70 px-4 text-center text-sm text-muted-foreground">
