@@ -474,8 +474,8 @@ export async function refreshAlbumTrackPlays(username: string, albumId: string) 
          select count(*)::int from public.scrobbles s
          where s.album_id = t.album_id and lower(s.track) = lower(t.title)
        ), 0)
-       where t.album_id = $1`,
-      [albumId],
+       where t.username = $1 and t.album_id = $2`,
+      [username, albumId],
     ),
   ])
 }
