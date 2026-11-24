@@ -90,9 +90,9 @@ export default async function StatisticsPage() {
             Statystyki
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Statystyki wykorzystują Twoją bibliotekę i zsynchronizowaną historię Last.fm.
-            Czas słuchania jest estymacją: sumuje pełną długość dopasowanego utworu dla
-            każdego scrobble&apos;a. Last.fm nie udostępnia rzeczywistego czasu odtwarzania.
+            Historia scrobble&apos;i, ich liczba, rankingi utworów i aktywność pochodzą bezpośrednio z Last.fm API.
+            SONORA przechowuje wyłącznie pomocnicze metadane długości utworów. Czas słuchania jest
+            estymacją pełnych długości utworów, a nie rzeczywistym czasem odtwarzania.
           </p>
         </header>
 
@@ -123,7 +123,7 @@ export default async function StatisticsPage() {
                   ? `0 / ${formatNumber(listeningTime.fetchedScrobbles)} pobranych scrobble'i z dopasowaną długością`
                   : 'brak scrobble’i w Last.fm'}
               {!listeningTime.historyComplete
-                ? ` · historia niepełna: API zgłasza ${formatNumber(listeningTime.totalScrobbles)}`
+                ? ` · pobrano ${formatNumber(listeningTime.fetchedScrobbles)} z ${formatNumber(listeningTime.totalScrobbles)} wpisów Last.fm`
                 : ''}
             </p>
           </div>
@@ -249,7 +249,7 @@ export default async function StatisticsPage() {
           <Panel title="Najczęściej odtwarzane albumy" icon={Music4}>
             {topAlbums.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Brak odtworzeń — zsynchronizuj Last.fm, żeby zobaczyć ten ranking.
+                Brak albumów w historii Last.fm.
               </p>
             ) : (
               <ol className="space-y-3">
@@ -362,7 +362,7 @@ export default async function StatisticsPage() {
           >
             {mostReturned.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Brak przypisanych odsłuchów — zsynchronizuj Last.fm.
+                Brak albumów w historii Last.fm.
               </p>
             ) : (
               <ol className="space-y-3">
