@@ -40,7 +40,7 @@ export default async function ProfilePage() {
 
   const [user, stats, sync, stored, resolved, link, linkState] = await Promise.all([
     getUserInfo(session).catch(() => null),
-    getLibraryStats(session.name).catch(() => null),
+    getLibraryStats(session.name, { includeScrobbles: false }).catch(() => null),
     getSyncState(session.name).catch(() => null),
     getStoredCredentials().catch(() => ({ apiKey: null, updatedAt: null, updatedBy: null })),
     resolveCredentials(),
