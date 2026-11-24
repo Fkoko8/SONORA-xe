@@ -150,6 +150,7 @@ async function fetchAllScrobbles(apiKey) {
   const total = Number(attrs.total ?? 0) || 0
   const totalPages = Math.max(1, Number(attrs.totalPages ?? Math.ceil(total / PAGE_SIZE)) || 1)
   const albums = new Map()
+  const tracksByKey = new Map()
 
   function collect(tracks) {
     const items = Array.isArray(tracks) ? tracks : tracks ? [tracks] : []
@@ -157,9 +158,15 @@ async function fetchAllScrobbles(apiKey) {
       if (item?.['@attr']?.nowplaying === 'true' || !item?.date?.uts) continue
       const artist = textValue(item.artist, ['#text', 'name'])
       const album = textValue(item.album, ['#text', 'name'])
-      if (!artist || !album || !item.name) continue
-      const key = normalize(artist) + '::' + normalize(album)
-      if (!albums.has(key)) albums.set(key, { artist, album })
+      const track = String(item?.name ?? '').trim()
+      if (!artist || !track) continue
+
+      const trackKey = normalize(artist) + '::' + normalize(album) + '::' + normalize(track)
+      if (!tracksByKey.has(trackKey)) tracksByKey.set(trackKey, { artist, album, track })
+
+      if (!album) continue
+      const albumKey = normalize(artist) + '::' + normalize(album)
+      if (!albums.has(albumKey)) albums.set(albumKey, { artist, album })
     }
   }
 
@@ -174,7 +181,12 @@ async function fetchAllScrobbles(apiKey) {
     if (page < totalPages) await sleep(REQUEST_DELAY_MS)
   }
 
-  return { total, totalPages, albums: [...albums.values()] }
+  return {
+    total,
+    totalPages,
+    albums: [...albums.values()],
+    tracks: [...tracksByKey.values()],
+  }
 }
 
 function normalizeTrackRows(album, responseAlbum) {
@@ -250,9 +262,36 @@ async function saveTrackRows(rows) {
   return result.length
 }
 
+async function fetchTrackDuration(apiKey, track) {
+  const payload = await lastfmGet(apiKey, 'track.getInfo', {
+    artist: track.artist,
+    track: track.track,
+    autocorrect: 1,
+  })
+  const raw = Number(payload.track?.duration ?? 0)
+  return Number.isFinite(raw) && raw > 0 ? Math.round(raw) : null
+}
+
+async function saveTrackFallback(track, durationMs) {
+  return saveTrackRows([{
+    artist: track.artist,
+    album: track.album,
+    track: track.track,
+    artist_key: normalize(track.artist),
+    album_key: normalize(track.album),
+    track_key: normalize(track.track),
+    duration_ms: durationMs,
+    source: 'lastfm-track-info',
+  }])
+}
+
 const apiKey = await resolveApiKey()
 const history = await fetchAllScrobbles(apiKey)
 const albums = albumLimit ? history.albums.slice(0, albumLimit) : history.albums
+const allowedAlbumKeys = new Set(
+  albums.map((album) => normalize(album.artist) + '::' + normalize(album.album)),
+)
+const cachedTrackKeys = new Set()
 
 console.log('Last.fm API: ' + history.total.toLocaleString('pl-PL') + ' scrobble’i.')
 console.log('Unikalne albumy ze scrobblami: ' + history.albums.length.toLocaleString('pl-PL') + '.')
@@ -261,6 +300,8 @@ console.log('Pobieram długości utworów z album.getInfo dla ' + albums.length 
 let saved = 0
 let failed = 0
 let albumsWithoutTracklist = 0
+let fallbackSaved = 0
+let fallbackFailed = 0
 
 for (let index = 0; index < albums.length; index += 1) {
   const album = albums[index]
@@ -276,6 +317,11 @@ for (let index = 0; index < albums.length; index += 1) {
       console.log('[' + (index + 1) + '/' + albums.length + '] BRAK TRACKLISTY  ' + album.artist + ' — ' + album.album)
     } else {
       saved += await saveTrackRows(rows)
+      for (const row of rows) {
+        if (row.duration_ms !== null) {
+          cachedTrackKeys.add(row.artist_key + '::' + row.album_key + '::' + row.track_key)
+        }
+      }
       const withDuration = rows.filter((row) => row.duration_ms !== null).length
       console.log(
         '[' + (index + 1) + '/' + albums.length + '] OK  ' +
@@ -293,8 +339,46 @@ for (let index = 0; index < albums.length; index += 1) {
   if (index < albums.length - 1) await sleep(REQUEST_DELAY_MS)
 }
 
+// Ask Last.fm for per-track duration where album.getInfo did not supply one.
+// Track.getInfo reports milliseconds, while album.getInfo reports seconds.
+const missingTracks = history.tracks.filter((track) => {
+  if (albumLimit && track.album) {
+    const albumKey = normalize(track.artist) + '::' + normalize(track.album)
+    if (!allowedAlbumKeys.has(albumKey)) return false
+  }
+  const key = normalize(track.artist) + '::' + normalize(track.album) + '::' + normalize(track.track)
+  return !cachedTrackKeys.has(key)
+})
+
+console.log('\nBrakujące unikalne utwory do sprawdzenia przez track.getInfo: ' + missingTracks.length + '.')
+
+for (let index = 0; index < missingTracks.length; index += 1) {
+  const track = missingTracks[index]
+  try {
+    const durationMs = await fetchTrackDuration(apiKey, track)
+    if (durationMs) {
+      fallbackSaved += await saveTrackFallback(track, durationMs)
+    }
+    console.log(
+      '[' + (index + 1) + '/' + missingTracks.length + '] ' +
+      (durationMs ? 'OK' : 'BRAK DŁUGOŚCI') + '  ' +
+      track.artist + ' — ' + track.track,
+    )
+  } catch (error) {
+    fallbackFailed += 1
+    console.error(
+      '[' + (index + 1) + '/' + missingTracks.length + '] BŁĄD  ' +
+      track.artist + ' — ' + track.track + ': ' + error.message,
+    )
+  }
+
+  if (index < missingTracks.length - 1) await sleep(REQUEST_DELAY_MS)
+}
+
 console.log('\nZakończono:')
-console.log('  wpisy metadanych zapisane/odświeżone: ' + saved)
+console.log('  wpisy z album.getInfo: ' + saved)
+console.log('  wpisy z track.getInfo: ' + fallbackSaved)
 console.log('  albumy bez tracklisty: ' + albumsWithoutTracklist)
-console.log('  błędy: ' + failed)
-if (failed > 0) process.exitCode = 1
+console.log('  błędy albumów: ' + failed)
+console.log('  błędy utworów: ' + fallbackFailed)
+if (failed > 0 || fallbackFailed > 0) process.exitCode = 1
