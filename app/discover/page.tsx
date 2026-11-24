@@ -119,7 +119,14 @@ async function matchToCatalog(
     candidates.map(({ artist, title }) => ({ artist, title })),
   ).catch(() => new Map())
 
-  const matched = []
+  const matched: Array<{
+    albumId: string
+    title: string
+    artist: string
+    coverUrl: string | null
+    year: number | null
+    category: string | null
+  }> = []
   const missing: typeof candidates = []
 
   candidates.forEach((candidate, position) => {
