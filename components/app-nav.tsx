@@ -93,7 +93,7 @@ export function AppNav({ username }: { username?: string }) {
     <>
       <header className="sticky top-0 z-40 border-b border-border/70 bg-background/95 supports-[backdrop-filter]:bg-background/85 supports-[backdrop-filter]:backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-3 sm:px-6">
-          <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Link href="/dashboard" prefetch={false} className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className="flex size-8 items-center justify-center rounded-lg bg-primary/12">
               <Music4 aria-hidden="true" className="size-4 text-primary" />
             </span>
@@ -101,7 +101,7 @@ export function AppNav({ username }: { username?: string }) {
           </Link>
 
           <nav aria-label="Nawigacja główna" className="hidden min-w-0 flex-1 items-center gap-1 md:flex">
-            <Link href={HOME.href} aria-current={isActive(pathname, HOME.href) ? 'page' : undefined} className={linkClass(isActive(pathname, HOME.href))}>
+            <Link href={HOME.href} prefetch={false} aria-current={isActive(pathname, HOME.href) ? 'page' : undefined} className={linkClass(isActive(pathname, HOME.href))}>
               <HOME.icon aria-hidden="true" className="size-4" />
               {HOME.label}
             </Link>
@@ -118,7 +118,7 @@ export function AppNav({ username }: { username?: string }) {
                     {group.links.map((link) => {
                       const selected = isActive(pathname, link.href)
                       return (
-                        <Link key={link.href} href={link.href} aria-current={selected ? 'page' : undefined} className={linkClass(selected)}>
+                        <Link key={link.href} href={link.href} prefetch={false} aria-current={selected ? 'page' : undefined} className={linkClass(selected)}>
                           <link.icon aria-hidden="true" className="size-4" />
                           {link.label}
                         </Link>
@@ -131,7 +131,7 @@ export function AppNav({ username }: { username?: string }) {
           </nav>
 
           {username ? (
-            <Link href="/profile" className="ml-auto hidden max-w-40 truncate rounded-md text-xs text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block">
+            <Link href="/profile" prefetch={false} className="ml-auto hidden max-w-40 truncate rounded-md text-xs text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block">
               @{username}
             </Link>
           ) : null}
@@ -150,6 +150,7 @@ export function AppNav({ username }: { username?: string }) {
               <Link
                 key={link.href}
                 href={link.href}
+                prefetch={false}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.68rem] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -175,7 +176,7 @@ export function AppNav({ username }: { username?: string }) {
               {SECONDARY_LINKS.map((link) => {
                 const active = isActive(pathname, link.href)
                 return (
-                  <Link key={link.href} href={link.href} aria-current={active ? 'page' : undefined} className={cn(linkClass(active), 'min-h-11 px-2 text-xs')}>
+                  <Link key={link.href} href={link.href} prefetch={false} aria-current={active ? 'page' : undefined} className={cn(linkClass(active), 'min-h-11 px-2 text-xs')}>
                     <link.icon aria-hidden="true" className="size-4 shrink-0" />
                     <span className="truncate">{link.label}</span>
                   </Link>
