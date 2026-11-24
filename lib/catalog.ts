@@ -293,3 +293,50 @@ export async function findCatalogByArtistTitle(username: string, artist: string,
   ])
   return row ? mapCatalogRow(row) : null
 }
+
+/**
+ * Resolves many external artist/title pairs in one database round trip.
+ * Discover previously issued one query per candidate, making a single
+ * recommendation page wait on a long sequence of Neon HTTP transactions.
+ */
+export async function findCatalogByArtistTitles(
+  username: string,
+  candidates: Array<{ artist: string; title: string }>,
+) {
+  if (candidates.length === 0) return new Map<number, CatalogAlbum>()
+
+  const [rows] = await asUser(username, [
+    q(
+      `with requested as (
+         select *
+         from jsonb_to_recordset($1::jsonb) as item(
+           position integer,
+           artist text,
+           title text
+         )
+       )
+       select requested.position, a.*
+       from requested
+       join public.albums a
+         on lower(btrim(a.artist)) = lower(btrim(requested.artist))
+        and lower(btrim(a.title)) = lower(btrim(requested.title))
+       order by requested.position`,
+      [
+        JSON.stringify(
+          candidates.map((candidate, position) => ({
+            position,
+            artist: candidate.artist,
+            title: candidate.title,
+          })),
+        ),
+      ],
+    ),
+  ])
+
+  const result = new Map<number, CatalogAlbum>()
+  for (const row of rows as Record<string, unknown>[]) {
+    const { position, ...albumRow } = row
+    result.set(Number(position), mapCatalogRow(albumRow))
+  }
+  return result
+}
