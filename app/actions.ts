@@ -209,7 +209,7 @@ export async function loadLibraryDashboard(session: LastfmSession): Promise<Libr
   try {
     const [stats, recentlyAdded, recentlyPlayed, recentlyRated, awaiting, recentScrobbles, draws, sync] =
       await Promise.all([
-        getLibraryStats(session.name),
+        getLibraryStats(session.name, { includeScrobbles: false }),
         listAlbums(session.name, { sort: 'recent', limit: 6 }),
         listAlbums(session.name, { sort: 'plays', limit: 6 }),
         getRecentlyRated(session.name, 6),
