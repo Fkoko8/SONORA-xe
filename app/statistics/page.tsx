@@ -15,6 +15,7 @@ import { requireSession } from '@/lib/auth'
 import { getStatistics } from '@/lib/statistics'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat('pl-PL').format(value)
