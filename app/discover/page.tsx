@@ -86,7 +86,7 @@ function AlbumTile({
       />
       <div className="min-w-0 flex-1 space-y-2">
         <div>
-          <Link href={`/album/${albumId}`} className="line-clamp-2 text-sm font-medium hover:underline">
+          <Link href={`/album/${albumId}`} prefetch={false} className="line-clamp-2 text-sm font-medium hover:underline">
             {title}
           </Link>
           <p className="line-clamp-1 text-xs text-muted-foreground">
