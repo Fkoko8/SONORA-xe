@@ -163,7 +163,7 @@ async function getListeningTime(username: string): Promise<ListeningTimeEstimate
              and t.album_id = s.album_id
              and lower(regexp_replace(btrim(t.title), '[[:space:]]+', ' ', 'g'))
                = lower(regexp_replace(btrim(s.track), '[[:space:]]+', ' ', 'g'))
-           having count(*) = 1 and min(t.duration_ms) is not null
+           having count(*) = 1 and min(t.duration_ms) > 0
          ) matched on true
        )
        select
