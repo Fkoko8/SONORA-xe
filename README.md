@@ -76,7 +76,7 @@ Podczas synchronizacji SONORA dopasowuje zapisane scrobble’e do katalogu. Gdy 
 
 ### Automatyczna synchronizacja i statusy
 
-- Na wdrożeniu **Production** Vercel wykonuje `pnpm db:migrate` przed `next build`. Migracje są śledzone i pomijane, jeśli zostały już zastosowane. Build Preview i lokalny build nie wykonują migracji.
+- Podczas budowania wdrożenia **Production** Vercel uruchamia `scripts/migrate.mjs` (ten sam skrypt co `pnpm db:migrate`) przed `next build`. Migracje są śledzone i pomijane, jeśli zostały już zastosowane. Build Preview i lokalny build nie wykonują migracji.
 - Vercel Cron uruchamia synchronizację Last.fm co godzinę. Synchronizacja jest przyrostowa i pomija konto, którego ostatnia synchronizacja odbyła się mniej niż 55 minut wcześniej.
 - Scrobble’e są źródłem informacji o odsłuchaniu. Status zarządzany automatycznie zmienia się na „Odsłuchane”, gdy w zsynchronizowanej historii SONORY pojawi się co najmniej jeden scrobble z albumu. Jeśli później nie ma już żadnego takiego wpisu, status wraca do „Do odsłuchania”.
 - Status zmieniony ręcznie przez użytkownika (lub jawnie przywrócony z backupu) nie jest nadpisywany przez synchronizację. Oceny, recenzje, notatki i ulubione pozostają nietknięte.
