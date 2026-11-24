@@ -510,6 +510,8 @@ export async function getAllScrobblesFromLastfm(
   appendPage(firstPage.track ?? [])
 
   for (let page = 2; page <= pagesToFetch; page += 1) {
+    // Keep page requests gentle on Last.fm's public API.
+    await new Promise((resolve) => setTimeout(resolve, 200))
     const result = await getRecentTracks(session, RECENT_TRACKS_PAGE_SIZE, page)
     appendPage(result.track ?? [])
   }
