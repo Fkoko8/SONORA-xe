@@ -256,7 +256,7 @@ export type LfTrack = {
 
 export type RecentTracks = {
   recenttracks: {
-    track: LfTrack[] | LfTrack
+    track: LfTrack[]
     '@attr': {
       user: string
       total: string
@@ -432,7 +432,13 @@ export async function getRecentTracks(
     'user.getRecentTracks',
     { user: session.name, limit, page },{ ...session, sk: session.sk },
   )
-  return data.recenttracks
+
+  // The API can serialize a single result as an object instead of an array.
+  // Normalize once here so every existing screen can safely use .map/.find.
+  const rawTrack = data.recenttracks.track as unknown as LfTrack[] | LfTrack | undefined
+  const track = !rawTrack ? [] : Array.isArray(rawTrack) ? rawTrack : [rawTrack]
+
+  return { ...data.recenttracks, track }
 }
 
 export type LastfmScrobble = {
