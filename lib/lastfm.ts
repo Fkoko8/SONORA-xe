@@ -518,11 +518,23 @@ export async function getAllScrobblesFromLastfm(
 
   appendPage(asTrackArray(firstPage.track))
 
-  for (let page = 2; page <= pagesToFetch; page += 1) {
-    // Keep page requests gentle on Last.fm's public API.
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    const result = await getRecentTracks(session, RECENT_TRACKS_PAGE_SIZE, page)
-    appendPage(asTrackArray(result.track))
+  // Fetch a small batch of pages concurrently. This keeps the cold load
+  // bounded for large histories without launching an unbounded request burst.
+  const PAGE_CONCURRENCY = 3
+  for (let firstPageNumber = 2; firstPageNumber <= pagesToFetch; firstPageNumber += PAGE_CONCURRENCY) {
+    const pageNumbers = Array.from(
+      { length: Math.min(PAGE_CONCURRENCY, pagesToFetch - firstPageNumber + 1) },
+      (_, index) => firstPageNumber + index,
+    )
+    const results = await Promise.all(
+      pageNumbers.map((page) => getRecentTracks(session, RECENT_TRACKS_PAGE_SIZE, page)),
+    )
+    for (const result of results) {
+      appendPage(asTrackArray(result.track))
+    }
+    if (firstPageNumber + PAGE_CONCURRENCY <= pagesToFetch) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
   }
 
   return {
