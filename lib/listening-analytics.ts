@@ -212,8 +212,9 @@ export function buildListeningAnalytics(
 
   const mostActiveHour = hours.reduce((best, item) =>
     item.scrobbles > (hours[best]?.scrobbles ?? 0) ? item.hour : best, 0)
-  const mostActiveWeekday = weekdays.reduce((best, item) =>
-    item.scrobbles > (weekdays[best]?.scrobbles ?? 0) ? item.day : best, 'Pon')
+  const mostActiveWeekdayIndex = weekdays.reduce((best, item) =>
+    item.scrobbles > (weekdays[best]?.scrobbles ?? 0) ? item.dayIndex : best, 0)
+  const mostActiveWeekday = weekdays[mostActiveWeekdayIndex]?.day ?? null
 
   return {
     uniqueArtists: artists.size,
