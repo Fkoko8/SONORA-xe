@@ -318,8 +318,8 @@ export async function findCatalogByArtistTitles(
        select requested.position, a.*
        from requested
        join public.albums a
-         on lower(btrim(a.artist)) = lower(btrim(requested.artist))
-        and lower(btrim(a.title)) = lower(btrim(requested.title))
+         on lower(a.artist) = lower(btrim(requested.artist))
+        and lower(a.title) = lower(btrim(requested.title))
        order by requested.position`,
       [
         JSON.stringify(
