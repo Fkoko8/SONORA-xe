@@ -69,7 +69,7 @@ export function PasswordPanel({ minLength }: { minLength: number }) {
           Zmień hasło
         </button>
         {state.message ? (
-          <span className="flex items-center gap-1.5 text-sm text-emerald-500">
+          <span className="flex items-center gap-1.5 text-sm text-cyan-300">
             <Check className="size-4" />
             {state.message}
           </span>

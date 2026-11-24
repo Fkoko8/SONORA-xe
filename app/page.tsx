@@ -99,7 +99,14 @@ function LastfmPanel({ stats }: { stats: LastfmHomeStats }) {
                 </span>
                 <AlbumCover src={item.image} alt={item.name} className="size-12 shrink-0 rounded-md" iconClassName="size-4" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{item.name}</span>
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block min-h-6 truncate text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {item.name}
+                  </a>
                   <span className="block truncate text-xs text-muted-foreground">{item.artist ?? 'Nieznany wykonawca'}</span>
                 </span>
                 <span className="shrink-0 text-xs tabular-nums text-primary">
@@ -119,7 +126,14 @@ function LastfmPanel({ stats }: { stats: LastfmHomeStats }) {
               {stats.topArtists.slice(0, 4).map((item) => (
                 <li key={item.name} className="flex items-center gap-3 py-2.5">
                   <AlbumCover src={item.image} alt={item.name} className="size-9 shrink-0 rounded-full" iconClassName="size-3.5" />
-                  <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-w-0 flex-1 truncate text-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {item.name}
+                  </a>
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                     {formatCount(item.playcount)}
                   </span>
@@ -137,7 +151,14 @@ function LastfmPanel({ stats }: { stats: LastfmHomeStats }) {
                 <li key={`${track.name}-${track.playedAt}`} className="flex min-w-0 items-center gap-3 py-2.5">
                   <Music4 aria-hidden="true" className="size-4 shrink-0 text-primary" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm">{track.name}</span>
+                    <a
+                      href={track.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block min-h-6 truncate text-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {track.name}
+                    </a>
                     <span className="block truncate text-xs text-muted-foreground">{track.artist}</span>
                   </span>
                 </li>

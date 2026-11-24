@@ -335,8 +335,8 @@ export default async function RankingsPage({
                               delta === 0
                                 ? 'bg-muted text-muted-foreground'
                                 : delta > 0
-                                  ? 'bg-emerald-500/15 text-emerald-400'
-                                  : 'bg-amber-500/15 text-amber-400'
+                                  ? 'bg-cyan-400/15 text-cyan-300'
+                                  : 'bg-primary/15 text-primary'
                             }`}
                           >
                             {delta > 0 ? `+${delta}` : delta}

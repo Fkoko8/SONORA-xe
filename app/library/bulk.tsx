@@ -232,7 +232,7 @@ export function BulkProvider({ children }: { children: ReactNode }) {
 
           {state.error ? <p className="w-full text-xs text-destructive">{state.error}</p> : null}
           {state.message ? (
-            <p className="flex w-full items-center gap-1 text-xs text-emerald-500">
+            <p className="flex w-full items-center gap-1 text-xs text-cyan-300">
               <Check className="size-3" />
               {state.message}
             </p>

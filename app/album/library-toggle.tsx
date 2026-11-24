@@ -49,7 +49,7 @@ export function LibraryToggle({
   if (owned) {
     return (
       <div className="space-y-2">
-        <p className="flex items-center gap-2 text-sm text-emerald-500">
+        <p className="flex items-center gap-2 text-sm text-cyan-300">
           <Check className="size-4" />
           W Twojej bibliotece
         </p>

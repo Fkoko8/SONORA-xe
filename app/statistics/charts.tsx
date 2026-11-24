@@ -14,9 +14,12 @@ import {
   ZAxis,
 } from 'recharts'
 
-const ACCENT = 'var(--primary)'
+const ACCENT = 'var(--chart-1)'
+const BLUE = 'var(--chart-2)'
+const VIOLET = 'var(--chart-3)'
 const GRID = 'var(--border)'
 const MUTED = 'var(--muted-foreground)'
+const CHART_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)']
 
 const tooltipStyle = {
   background: 'var(--popover)',
@@ -74,8 +77,8 @@ export function RatingDistributionChart({
             <Cell
               key={entry.label}
               // Darker bars towards the top of the scale make the spread readable.
-              fill={ACCENT}
-              fillOpacity={0.35 + (index / Math.max(filled.length - 1, 1)) * 0.65}
+              fill={CHART_COLORS[index % CHART_COLORS.length]}
+              fillOpacity={0.72 + (index / Math.max(filled.length - 1, 1)) * 0.28}
             />
           ))}
         </Bar>
@@ -106,7 +109,7 @@ export function GenreChart({
           stroke={GRID}
         />
         <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: MUTED }} />
-        <Bar dataKey="plays" name="Odsłuchy" fill={ACCENT} radius={[0, 4, 4, 0]} />
+        <Bar dataKey="plays" name="Odsłuchy" fill={BLUE} radius={[0, 4, 4, 0]} />
       </BarChart>
     </ResponsiveContainer>
   )
@@ -147,7 +150,7 @@ export function RatingVsPlaysChart({
           labelStyle={{ color: MUTED }}
           cursor={{ strokeDasharray: '3 3', stroke: GRID }}
         />
-        <Scatter data={data} fill={ACCENT} fillOpacity={0.75} />
+        <Scatter data={data} fill={VIOLET} fillOpacity={0.82} />
       </ScatterChart>
     </ResponsiveContainer>
   )
@@ -209,7 +212,7 @@ export function RatingTrendChart({
         <XAxis dataKey="month" tick={{ fontSize: 10, fill: MUTED }} stroke={GRID} />
         <YAxis domain={[0, 10]} tick={{ fontSize: 11, fill: MUTED }} stroke={GRID} />
         <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: MUTED }} />
-        <Bar dataKey="average" name="Średnia ocena" fill={ACCENT} radius={[4, 4, 0, 0]} />
+        <Bar dataKey="average" name="Średnia ocena" fill={VIOLET} radius={[4, 4, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   )

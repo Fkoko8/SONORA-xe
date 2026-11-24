@@ -21,7 +21,7 @@ function Feedback({ state }: { state: ProfileState }) {
   }
   if (state.message) {
     return (
-      <p className="flex items-center gap-1.5 text-sm text-emerald-500">
+      <p className="flex items-center gap-1.5 text-sm text-cyan-300">
         <Check className="size-4" />
         {state.message}
       </p>
@@ -52,11 +52,11 @@ export function CredentialsPanel({
         <span
           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
             saved
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-              : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+              ? 'border-cyan-400/40 bg-cyan-400/10 text-cyan-300'
+              : 'border-secondary/40 bg-secondary/10 text-secondary'
           }`}
         >
-          <span className={`size-1.5 rounded-full ${saved ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+          <span className={`size-1.5 rounded-full ${saved ? 'bg-cyan-300' : 'bg-secondary'}`} />
           {saved ? 'Zapisane' : 'Brak zapisanych kluczy'}
         </span>
 

@@ -29,7 +29,7 @@ function Feedback({ state }: { state: SettingsState }) {
   }
   if (state.message) {
     return (
-      <p className="flex items-center gap-1.5 text-sm text-emerald-500">
+      <p className="flex items-center gap-1.5 text-sm text-cyan-300">
         <Check className="size-4" />
         {state.message}
       </p>
@@ -219,7 +219,7 @@ export function CataloguePanel({
     <form action={formAction} className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-muted/40 px-2.5 py-1">
-          <span className="size-1.5 rounded-full bg-emerald-400" />
+          <span className="size-1.5 rounded-full bg-cyan-300" />
           {size} albumów w katalogu
         </span>
         <span className="text-muted-foreground">
@@ -276,12 +276,12 @@ export function MatchPanel({ unmatched }: { unmatched: number }) {
         <span
           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 ${
             complete
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-              : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+              ? 'border-cyan-400/40 bg-cyan-400/10 text-cyan-300'
+              : 'border-secondary/40 bg-secondary/10 text-secondary'
           }`}
         >
           <span
-            className={`size-1.5 rounded-full ${complete ? 'bg-emerald-400' : 'bg-amber-400'}`}
+            className={`size-1.5 rounded-full ${complete ? 'bg-cyan-300' : 'bg-secondary'}`}
           />
           {complete ? 'Kompletne' : `${unmatched} albumów bez danych`}
         </span>
@@ -324,11 +324,11 @@ export function ScrobbledAlbumImportPanel({ pendingAlbums }: { pendingAlbums: nu
         <span
           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 ${
             complete
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-              : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+              ? 'border-cyan-400/40 bg-cyan-400/10 text-cyan-300'
+              : 'border-secondary/40 bg-secondary/10 text-secondary'
           }`}
         >
-          <span className={`size-1.5 rounded-full ${complete ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+          <span className={`size-1.5 rounded-full ${complete ? 'bg-cyan-300' : 'bg-secondary'}`} />
           {complete ? 'Historia zaimportowana' : `${pendingAlbums} albumów czeka na import`}
         </span>
       </div>

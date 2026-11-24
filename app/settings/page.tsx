@@ -102,12 +102,12 @@ export default async function SettingsPage() {
             <span
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
                 connected
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-                  : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+                  ? 'border-cyan-400/40 bg-cyan-400/10 text-cyan-300'
+                  : 'border-secondary/40 bg-secondary/10 text-secondary'
               }`}
             >
               <span
-                className={`size-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                className={`size-1.5 rounded-full ${connected ? 'bg-cyan-300' : 'bg-secondary'}`}
               />
               {connected ? 'Połączono' : 'Brak odpowiedzi Last.fm'}
             </span>
@@ -131,7 +131,7 @@ export default async function SettingsPage() {
           </dl>
 
           {sync?.lastError ? (
-            <p className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
+            <p className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               Ostatni błąd synchronizacji: {sync.lastError}
             </p>
           ) : null}
@@ -152,9 +152,9 @@ export default async function SettingsPage() {
                       {formatDateTime(entry.createdAt)}
                     </span>
                     {entry.error ? (
-                      <span className="text-amber-400">Błąd: {entry.error}</span>
+                      <span className="text-destructive">Błąd: {entry.error}</span>
                     ) : (
-                      <span className="text-emerald-400">
+                      <span className="text-cyan-300">
                         +{entry.inserted} nowych scrobble'i
                       </span>
                     )}

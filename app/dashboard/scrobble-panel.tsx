@@ -109,7 +109,7 @@ export function ScrobblePanel({ defaultArtist, defaultTrack }: { defaultArtist?:
             {mode === 'scrobble' ? 'Zapisz odsłuch' : 'Ustaw teraz grany'}
           </button>
           {feedback?.message ? (
-            <p className="text-sm text-emerald-500">{feedback.message}</p>
+            <p className="text-sm text-cyan-300">{feedback.message}</p>
           ) : null}
           {feedback?.error ? (
             <p className="text-sm text-destructive">{feedback.error}</p>

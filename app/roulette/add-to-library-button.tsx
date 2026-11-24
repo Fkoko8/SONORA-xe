@@ -17,7 +17,7 @@ export function AddToLibraryButton({ albumId, title }: { albumId: string; title:
 
   if (state.message) {
     return (
-      <p className="flex items-center gap-1.5 text-sm text-emerald-500">
+      <p className="flex items-center gap-1.5 text-sm text-cyan-300">
         <Check className="size-3.5" />
         Dodano do biblioteki
       </p>

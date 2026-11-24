@@ -14,7 +14,7 @@ export default async function LoginPage() {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-6 py-16">
-      <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%at_50%_0%,oklch(0.72_0.16_45/0.22),transparent_70%)]" />
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%at_50%_0%,oklch(0.62_0.2_340/0.2),transparent_70%)]" />
 
       <div className="flex w-full max-w-md flex-col items-center gap-6">
         <Link href="/" className="flex items-center gap-2.5">

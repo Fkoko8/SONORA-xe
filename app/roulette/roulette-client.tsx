@@ -63,7 +63,7 @@ export function RouletteClient({
               masz. Każdy wynik jest zapisywany, więc historia przetrwa odświeżenie.
             </p>
             {categories.length === 0 ? (
-              <p className="mt-2 text-sm text-amber-400">
+              <p className="mt-2 text-sm text-secondary">
                 Katalog nie zawiera jeszcze żadnej kategorii — zasadź go w Ustawieniach,
                 żeby losowanie miało skąd czerpać.
               </p>
@@ -98,7 +98,7 @@ export function RouletteClient({
         </header>
 
         {saveState.message ? (
-          <p className="mt-3 flex items-center gap-1.5 text-sm text-emerald-500">
+          <p className="mt-3 flex items-center gap-1.5 text-sm text-cyan-300">
             <Check className="size-4" />
             {saveState.message}
           </p>
@@ -354,7 +354,7 @@ export function RouletteClient({
                   </div>
 
                   {listenedState.message ? (
-                    <p className="flex items-center gap-1.5 text-sm text-emerald-500">
+                    <p className="flex items-center gap-1.5 text-sm text-cyan-300">
                       <Check className="size-4" />
                       {listenedState.message}
                     </p>

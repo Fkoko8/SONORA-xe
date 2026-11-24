@@ -36,7 +36,7 @@ export default async function ConnectPage({
   if (link) {
     return (
       <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-6 py-16">
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,oklch(0.72_0.16_45/0.22),transparent_70%)]" />
+        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,oklch(0.62_0.2_340/0.2),transparent_70%)]" />
 
         <div className="w-full max-w-md rounded-3xl border border-border/80 bg-card/70 p-8 text-center shadow-2xl shadow-black/30 backdrop-blur-xl">
           <h1 className="font-display text-2xl font-semibold tracking-tight">
@@ -72,7 +72,7 @@ export default async function ConnectPage({
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-6 py-16">
-      <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,oklch(0.72_0.16_45/0.22),transparent_70%)]" />
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,oklch(0.62_0.2_340/0.2),transparent_70%)]" />
 
       <div className="w-full max-w-lg rounded-3xl border border-border/80 bg-card/70 p-8 shadow-2xl shadow-black/30 backdrop-blur-xl">
         <div className="flex items-center gap-2 text-xs font-medium tracking-[0.2em] text-primary uppercase">
@@ -93,7 +93,7 @@ export default async function ConnectPage({
         </div>
 
         {linkState.state === 'unreadable' ? (
-          <p className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
+          <p className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             Poprzednie połączenie z <span className="font-medium">@{linkState.lastfmUsername}</span>{' '}
             zapisano przy innym <code className="mx-1 rounded bg-muted px-1 py-0.5 font-mono text-xs">SESSION_SECRET</code>,
             więc nie da się go odczytać. Zatwierdź dostęp ponownie, a odtworzymy bibliotekę

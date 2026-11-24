@@ -106,8 +106,26 @@ export function LibraryFilters({
             ))}
           </select>
         </label>
+      </div>
 
-        <label className="min-w-[160px] space-y-1.5">
+      <details
+        open={Boolean(
+          query.artist || query.ratingMin || query.ratingMax || query.yearFrom || query.yearTo ||
+          query.review || (query.played && query.played !== 'any') || query.fav || query.unrated ||
+          query.unlistened || (query.sort && query.sort !== 'recent'),
+        )}
+        className="mt-3 rounded-xl border border-border/60 bg-background/25 px-3"
+      >
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm text-muted-foreground [&::-webkit-details-marker]:hidden">
+          <span className="flex items-center gap-2">
+            <SlidersHorizontal aria-hidden="true" className="size-4 text-secondary" />
+            Więcej filtrów
+          </span>
+          <span className="text-xs">wykonawca, ocena, rok, odsłuchy</span>
+        </summary>
+
+        <div className="flex flex-wrap items-end gap-3 pb-3">
+          <label className="min-w-[160px] space-y-1.5">
           <span className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
             Wykonawca
           </span>
@@ -258,22 +276,23 @@ export function LibraryFilters({
           />
           Nieprzesłuchane
         </label>
+      </div>
+      </details>
 
-        <div className="ml-auto flex items-center gap-2">
-          <Link
-            href="/library"
-            className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground"
+      <div className="mt-4 flex justify-end gap-2">
+        <Link
+          href="/library"
+          className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground"
           >
             Wyczyść
-          </Link>
-          <button
-            type="submit"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/85"
-          >
-            <SlidersHorizontal className="size-4" />
-            Filtruj
-          </button>
-        </div>
+        </Link>
+        <button
+          type="submit"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/85"
+        >
+          <SlidersHorizontal aria-hidden="true" className="size-4" />
+          Filtruj
+        </button>
       </div>
     </form>
   )

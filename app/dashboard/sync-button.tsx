@@ -35,7 +35,7 @@ export function SyncButton({ action }: { action: (formData: FormData) => Promise
       </form>
 
       {state.message ? (
-        <p className="flex items-center gap-1 text-xs text-emerald-500">
+        <p className="flex items-center gap-1 text-xs text-cyan-300">
           <Check className="size-3" />
           {state.message}
         </p>

@@ -35,7 +35,7 @@ export function DiscoverAddButton({
 
   if (state.message) {
     return (
-      <p className="flex items-center gap-1 text-xs text-emerald-500">
+      <p className="flex items-center gap-1 text-xs text-cyan-300">
         <Check className="size-3" />
         Dodano
       </p>

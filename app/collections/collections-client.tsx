@@ -19,7 +19,7 @@ function Feedback({ state }: { state: CollectionState }) {
   if (state.error) return <p className="text-xs text-destructive">{state.error}</p>
   if (state.message) {
     return (
-      <p className="flex items-center gap-1 text-xs text-emerald-500">
+      <p className="flex items-center gap-1 text-xs text-cyan-300">
         <Check className="size-3" />
         {state.message}
       </p>
