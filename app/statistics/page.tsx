@@ -123,6 +123,9 @@ export default async function StatisticsPage() {
                 : listeningTime.totalScrobbles > 0
                   ? `0 / ${formatNumber(listeningTime.fetchedScrobbles)} pobranych scrobble'i z dopasowaną długością`
                   : 'brak scrobble’i w Last.fm'}
+              {!listeningTime.durationMetadataAvailable
+                ? ' · brak tabeli metadanych długości — uruchom pnpm db:migrate'
+                : ''}
               {!listeningTime.historyComplete
                 ? ` · pobrano ${formatNumber(listeningTime.fetchedScrobbles)} z ${formatNumber(listeningTime.totalScrobbles)} wpisów Last.fm`
                 : ''}
@@ -218,7 +221,7 @@ export default async function StatisticsPage() {
                     <span className="w-5 shrink-0 text-right text-xs text-muted-foreground">
                       {index + 1}
                     </span>
-                    <Link href={`/library/${album.id}`} className="shrink-0">
+                    <Link href={`/library/${album.id}`} prefetch={false} className="shrink-0">
                       <AlbumCover
                         src={album.coverUrl}
                         alt={album.title}
@@ -228,7 +231,7 @@ export default async function StatisticsPage() {
                     </Link>
                     <div className="min-w-0 flex-1">
                       <Link
-                        href={`/library/${album.id}`}
+                        href={`/library/${album.id}`} prefetch={false}
                         className="block truncate text-sm font-medium hover:underline"
                       >
                         {album.title}
@@ -260,7 +263,7 @@ export default async function StatisticsPage() {
                       {index + 1}
                     </span>
                     {album.id ? (
-                      <Link href={`/library/${album.id}`} className="shrink-0">
+                      <Link href={`/library/${album.id}`} prefetch={false} className="shrink-0">
                         <AlbumCover
                           src={album.coverUrl}
                           alt={album.title}
@@ -279,7 +282,7 @@ export default async function StatisticsPage() {
                     <div className="min-w-0 flex-1">
                       {album.id ? (
                         <Link
-                          href={`/library/${album.id}`}
+                          href={`/library/${album.id}`} prefetch={false}
                           className="block truncate text-sm font-medium hover:underline"
                         >
                           {album.title}
@@ -373,7 +376,7 @@ export default async function StatisticsPage() {
                       {index + 1}
                     </span>
                     {album.id ? (
-                      <Link href={`/library/${album.id}`} className="shrink-0">
+                      <Link href={`/library/${album.id}`} prefetch={false} className="shrink-0">
                         <AlbumCover
                           src={album.coverUrl}
                           alt={album.title}
@@ -392,7 +395,7 @@ export default async function StatisticsPage() {
                     <div className="min-w-0 flex-1">
                       {album.id ? (
                         <Link
-                          href={`/library/${album.id}`}
+                          href={`/library/${album.id}`} prefetch={false}
                           className="block truncate text-sm font-medium hover:underline"
                         >
                           {album.title}
@@ -427,7 +430,7 @@ export default async function StatisticsPage() {
                     <span className="w-5 shrink-0 text-right text-xs text-muted-foreground">
                       {index + 1}
                     </span>
-                    <Link href={`/library/${album.id}`} className="shrink-0">
+                    <Link href={`/library/${album.id}`} prefetch={false} className="shrink-0">
                       <AlbumCover
                         src={album.coverUrl}
                         alt={album.title}
@@ -437,7 +440,7 @@ export default async function StatisticsPage() {
                     </Link>
                     <div className="min-w-0 flex-1">
                       <Link
-                        href={`/library/${album.id}`}
+                        href={`/library/${album.id}`} prefetch={false}
                         className="block truncate text-sm font-medium hover:underline"
                       >
                         {album.title}

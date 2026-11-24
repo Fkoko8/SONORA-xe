@@ -40,13 +40,11 @@ const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000
 const MISS_STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 
 /**
- * How many artists one render may resolve.
- *
- * Every miss costs one Last.fm request, and a slow panel is worse than a
- * placeholder. The rest are simply served without a picture and picked up on
- * the next render or by `pnpm artists:backfill`.
+ * How many artists one render may resolve. Keep the request-time budget small:
+ * every miss can trigger Deezer and Last.fm requests. Remaining artists keep
+ * a placeholder and can be completed by `pnpm artists:backfill`.
  */
-const MAX_FETCH_PER_CALL = 8
+const MAX_FETCH_PER_CALL = 3
 
 /** Last.fm asks for well under this; going slower keeps us inside the limit. */
 const CONCURRENCY = 3

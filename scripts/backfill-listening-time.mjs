@@ -151,6 +151,7 @@ async function fetchAllScrobbles(apiKey) {
   const totalPages = Math.max(1, Number(attrs.totalPages ?? Math.ceil(total / PAGE_SIZE)) || 1)
   const albums = new Map()
   const tracksByKey = new Map()
+  const scrobbles = []
 
   function collect(tracks) {
     const items = Array.isArray(tracks) ? tracks : tracks ? [tracks] : []
@@ -159,7 +160,21 @@ async function fetchAllScrobbles(apiKey) {
       const artist = textValue(item.artist, ['#text', 'name'])
       const album = textValue(item.album, ['#text', 'name'])
       const track = String(item?.name ?? '').trim()
-      if (!artist || !track) continue
+      const uts = Number(item.date.uts)
+      if (!artist || !track || !Number.isFinite(uts) || uts <= 0) continue
+
+      const albumValue = item.album && typeof item.album === 'object' ? item.album : null
+      scrobbles.push({
+        artist,
+        album,
+        track,
+        uts,
+        mbid: typeof item.mbid === 'string' && item.mbid.trim() ? item.mbid.trim() : null,
+        albumMbid:
+          typeof albumValue?.mbid === 'string' && albumValue.mbid.trim()
+            ? albumValue.mbid.trim()
+            : null,
+      })
 
       const trackKey = normalize(artist) + '::' + normalize(album) + '::' + normalize(track)
       if (!tracksByKey.has(trackKey)) tracksByKey.set(trackKey, { artist, album, track })
@@ -186,6 +201,7 @@ async function fetchAllScrobbles(apiKey) {
     totalPages,
     albums: [...albums.values()],
     tracks: [...tracksByKey.values()],
+    scrobbles,
   }
 }
 
@@ -287,6 +303,28 @@ async function saveTrackFallback(track, durationMs) {
 
 const apiKey = await resolveApiKey()
 const history = await fetchAllScrobbles(apiKey)
+
+// Save the exact Last.fm API snapshot so /statistics can serve it immediately.
+// This is a short-lived cache, not the local scrobble mirror.
+await db.query(
+  `insert into public.lastfm_history_cache
+     (username, total_scrobbles, fetched_scrobbles, is_complete, scrobbles, fetched_at)
+   values ($1, $2, $3, $4, $5::jsonb, now())
+   on conflict (username) do update set
+     total_scrobbles = excluded.total_scrobbles,
+     fetched_scrobbles = excluded.fetched_scrobbles,
+     is_complete = excluded.is_complete,
+     scrobbles = excluded.scrobbles,
+     fetched_at = now()`,
+  [
+    username,
+    history.total,
+    history.scrobbles.length,
+    history.scrobbles.length >= history.total,
+    JSON.stringify(history.scrobbles),
+  ],
+)
+
 const albums = albumLimit ? history.albums.slice(0, albumLimit) : history.albums
 const allowedAlbumKeys = new Set(
   albums.map((album) => normalize(album.artist) + '::' + normalize(album.album)),

@@ -166,6 +166,22 @@ create table if not exists public.lastfm_track_durations (
 create index if not exists lastfm_track_durations_user_idx
   on public.lastfm_track_durations (username);
 
+/* ------------------------------------------------------------------ */
+/* Last.fm API history cache — derived from the live external source    */
+/* ------------------------------------------------------------------ */
+
+create table if not exists public.lastfm_history_cache (
+  username text primary key,
+  total_scrobbles integer not null default 0,
+  fetched_scrobbles integer not null default 0,
+  is_complete boolean not null default false,
+  scrobbles jsonb not null default '[]'::jsonb,
+  fetched_at timestamptz not null default now()
+);
+
+create index if not exists lastfm_history_cache_fetched_idx
+  on public.lastfm_history_cache (fetched_at);
+
 create table if not exists public.sync_state (
   username text primary key,
   last_synced_at timestamptz,
@@ -384,8 +400,8 @@ declare
 begin
   foreach target in array array[
     'library_albums', 'album_tracks', 'scrobbles', 'lastfm_track_durations',
-    'sync_state', 'roulette_draws', 'preferences', 'album_events', 'collections',
-    'collection_items', 'sync_history'
+    'lastfm_history_cache', 'sync_state', 'roulette_draws', 'preferences',
+    'album_events', 'collections', 'collection_items', 'sync_history'
   ]
   loop
     execute format('alter table public.%I enable row level security', target);

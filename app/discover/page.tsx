@@ -24,7 +24,7 @@ import { getArtistImages, portraitFor } from '@/lib/artist-image'
 import {
   browseCatalog,
   countCatalog,
-  findCatalogByArtistTitle,
+  findCatalogByArtistTitles,
   getCatalogSize,
   libraryAlbumIds,
   listCatalogCategories,
@@ -86,7 +86,7 @@ function AlbumTile({
       />
       <div className="min-w-0 flex-1 space-y-2">
         <div>
-          <Link href={`/album/${albumId}`} className="line-clamp-2 text-sm font-medium hover:underline">
+          <Link href={`/album/${albumId}`} prefetch={false} className="line-clamp-2 text-sm font-medium hover:underline">
             {title}
           </Link>
           <p className="line-clamp-1 text-xs text-muted-foreground">
@@ -113,16 +113,17 @@ async function matchToCatalog(
   username: string,
   candidates: Array<{ title: string; artist: string; coverUrl?: string | null; year?: number | null }>,
 ) {
+  // One JSONB query replaces a serial SELECT for every external candidate.
+  const catalogByPosition = await findCatalogByArtistTitles(
+    username,
+    candidates.map(({ artist, title }) => ({ artist, title })),
+  ).catch(() => new Map())
+
   const matched = []
   const missing: typeof candidates = []
 
-  for (const candidate of candidates) {
-    const catalogAlbum = await findCatalogByArtistTitle(
-      username,
-      candidate.artist,
-      candidate.title,
-    ).catch(() => null)
-
+  candidates.forEach((candidate, position) => {
+    const catalogAlbum = catalogByPosition.get(position)
     if (catalogAlbum) {
       matched.push({
         albumId: catalogAlbum.id,
@@ -135,7 +136,7 @@ async function matchToCatalog(
     } else {
       missing.push(candidate)
     }
-  }
+  })
 
   const owned = await libraryAlbumIds(
     username,
@@ -155,21 +156,28 @@ async function matchToCatalog(
  */
 async function loadRecommended(session: LastfmSession, username: string) {
   const top = await safe(getTopArtists(session, 3), [])
-  const candidates: Array<{ title: string; artist: string; coverUrl?: string | null }> = []
+  const similarByArtist = await Promise.all(
+    top.map((artist) => safe(getSimilarArtists(session, artist.name, 3), [])),
+  )
+  const seen = new Set<string>()
+  const similar = similarByArtist.flat().filter((entry) => {
+    const key = entry.name.trim().toLowerCase()
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  }).slice(0, 6)
 
-  for (const artist of top) {
-    const similar = await safe(getSimilarArtists(session, artist.name, 3), [])
-    for (const entry of similar) {
-      const topAlbums = await safe(getArtistTopAlbums(session, entry.name, 1), [])
-      for (const album of topAlbums) {
-        candidates.push({
-          title: album.name,
-          artist: extractArtistName(album) ?? entry.name,
-          coverUrl: pickLargestImage(album.image),
-        })
-      }
-    }
-  }
+  const albumsByArtist = await Promise.all(
+    similar.map((entry) => safe(getArtistTopAlbums(session, entry.name, 1), [])),
+  )
+  const candidates = albumsByArtist.flatMap((albums, index) => {
+    const artist = similar[index]
+    return albums.map((album) => ({
+      title: album.name,
+      artist: extractArtistName(album) ?? artist.name,
+      coverUrl: pickLargestImage(album.image),
+    }))
+  })
 
   const { albums } = await matchToCatalog(username, dedupe(candidates).slice(0, 18))
   return { basedOn: top.map((artist) => artist.name), albums: albums.slice(0, 12) }
@@ -187,21 +195,28 @@ async function loadRatedRecommendations(session: LastfmSession, username: string
   }).catch(() => [])
 
   const ratedArtists = [...new Set(rated.map((album) => album.artist))].slice(0, 3)
-  const candidates: Array<{ title: string; artist: string; coverUrl?: string | null }> = []
+  const similarByArtist = await Promise.all(
+    ratedArtists.map((artist) => safe(getSimilarArtists(session, artist, 3), [])),
+  )
+  const seen = new Set<string>()
+  const similar = similarByArtist.flat().filter((entry) => {
+    const key = entry.name.trim().toLowerCase()
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  }).slice(0, 6)
 
-  for (const artist of ratedArtists) {
-    const similar = await safe(getSimilarArtists(session, artist, 3), [])
-    for (const entry of similar.slice(0, 2)) {
-      const topAlbums = await safe(getArtistTopAlbums(session, entry.name, 1), [])
-      for (const album of topAlbums) {
-        candidates.push({
-          title: album.name,
-          artist: extractArtistName(album) ?? entry.name,
-          coverUrl: pickLargestImage(album.image),
-        })
-      }
-    }
-  }
+  const albumsByArtist = await Promise.all(
+    similar.map((entry) => safe(getArtistTopAlbums(session, entry.name, 1), [])),
+  )
+  const candidates = albumsByArtist.flatMap((albums, index) => {
+    const artist = similar[index]
+    return albums.map((album) => ({
+      title: album.name,
+      artist: extractArtistName(album) ?? artist.name,
+      coverUrl: pickLargestImage(album.image),
+    }))
+  })
 
   const { albums } = await matchToCatalog(username, dedupe(candidates).slice(0, 14))
   return { basedOn: ratedArtists, albums: albums.slice(0, 9) }

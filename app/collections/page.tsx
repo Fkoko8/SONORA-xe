@@ -121,7 +121,7 @@ export default async function CollectionsPage({
                     <span className="w-6 shrink-0 text-right text-xs text-muted-foreground">
                       {index + 1}
                     </span>
-                    <Link href={`/library/${item.album.id}`} className="shrink-0">
+                    <Link href={`/library/${item.album.id}`} prefetch={false} className="shrink-0">
                       <AlbumCover
                         src={item.album.cover_url}
                         alt={item.album.title}
@@ -131,7 +131,7 @@ export default async function CollectionsPage({
                     </Link>
                     <div className="min-w-0 flex-1">
                       <Link
-                        href={`/library/${item.album.id}`}
+                        href={`/library/${item.album.id}`} prefetch={false}
                         className="block truncate text-sm font-medium hover:underline"
                       >
                         {item.album.title}

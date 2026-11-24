@@ -44,7 +44,7 @@ export default async function DashboardPage() {
     sync,
     databaseError,
   } = library
-  const { user, artists, nowPlaying, albums } = lastfm
+  const { user, nowPlaying, albums } = lastfm
   const topAlbum = albums[0]
   const libraryHighlight = recentlyPlayed[0] ?? recentlyAdded[0]
   const heroTitle = nowPlaying?.name ?? topAlbum?.name ?? libraryHighlight?.title ?? null
@@ -82,6 +82,7 @@ export default async function DashboardPage() {
             <SyncButton action={syncForm} />
             <Link
               href="/statistics"
+              prefetch={false}
               className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <BarChart3 aria-hidden="true" className="size-4" />

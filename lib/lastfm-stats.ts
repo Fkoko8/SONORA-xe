@@ -2,7 +2,6 @@ import {
   getRecentTracks,
   getTopAlbums,
   getTopArtists,
-  getTopTracks,
   getUserInfo,
   lfArtistName,
   pickLargestImage,
@@ -10,7 +9,6 @@ import {
   type LfImage,
   type LfTrack,
 } from '@/lib/lastfm'
-import { getArtistImages, portraitFor } from '@/lib/artist-image'
 
 /**
  * Last.fm figures, and nothing else.
@@ -48,7 +46,6 @@ export type LastfmHomeStats = {
   joinedYear: number | null
   topArtists: LastfmHomeItem[]
   topAlbums: LastfmHomeItem[]
-  topTracks: LastfmHomeItem[]
   recent: LastfmHomeTrack[]
   /** Total scrobbles Last.fm reports for the whole history, not just one page. */
   recentTotal: number
@@ -92,20 +89,12 @@ function toItem(
  * never change these numbers.
  */
 export async function getLastfmHomeStats(session: LastfmSession): Promise<LastfmHomeStats> {
-  const [user, artists, albums, tracks, recent] = await Promise.all([
+  const [user, artists, albums, recent] = await Promise.all([
     getUserInfo(session),
     getTopArtists(session, 6),
     getTopAlbums(session, 6),
-    getTopTracks(session, 6),
     getRecentTracks(session, 8),
   ])
-
-  // Last.fm has no artist photos of its own, so the cover of one of the
-  // artist's albums stands in — resolved once and cached, not per render.
-  const artistImages = await getArtistImages(
-    artists.map((artist) => artist.name),
-    session,
-  )
 
   const recentTracks: LastfmHomeTrack[] = recent.track.map((track: LfTrack) => ({
     name: track.name,
@@ -125,9 +114,8 @@ export async function getLastfmHomeStats(session: LastfmSession): Promise<Lastfm
     joinedYear: user.registered?.unixtime
       ? new Date(Number(user.registered.unixtime) * 1000).getFullYear()
       : null,
-    topArtists: artists.map((artist) => ({ ...toItem(artist), image: portraitFor(artist, artistImages) })),
+    topArtists: artists.map((artist) => toItem(artist)),
     topAlbums: albums.map((album) => toItem(album)),
-    topTracks: tracks.map((track) => toItem(track, lfArtistName(track.artist))),
     recent: recentTracks,
     recentTotal: Number(recent['@attr']?.total ?? 0),
   }

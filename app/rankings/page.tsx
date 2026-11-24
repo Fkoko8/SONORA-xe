@@ -72,13 +72,13 @@ function AlbumList({
         <li key={album.id} className="flex items-center gap-4 px-4 py-3">
           {showRank ? <RankMedal index={index} /> : null}
 
-          <Link href={`/library/${album.id}`} className="shrink-0">
+          <Link href={`/library/${album.id}`} prefetch={false} className="shrink-0">
             <AlbumCover src={album.cover_url} alt={album.title} className="size-12 rounded-lg" />
           </Link>
 
           <div className="min-w-0 flex-1">
             <Link
-              href={`/library/${album.id}`}
+              href={`/library/${album.id}`} prefetch={false}
               className="block truncate text-sm font-medium hover:underline"
             >
               {album.title}
@@ -305,7 +305,7 @@ export default async function RankingsPage({
                   <ol className="mt-4 divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card/40">
                     {rows.map(({ album, pop, rat, delta }) => (
                       <li key={album.id} className="flex items-center gap-4 px-4 py-3">
-                        <Link href={`/library/${album.id}`} className="shrink-0">
+                        <Link href={`/library/${album.id}`} prefetch={false} className="shrink-0">
                           <AlbumCover
                             src={album.cover_url}
                             alt={album.title}
@@ -314,7 +314,7 @@ export default async function RankingsPage({
                         </Link>
                         <div className="min-w-0 flex-1">
                           <Link
-                            href={`/library/${album.id}`}
+                            href={`/library/${album.id}`} prefetch={false}
                             className="block truncate text-sm font-medium hover:underline"
                           >
                             {album.title}

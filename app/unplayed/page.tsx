@@ -202,14 +202,14 @@ export default async function UnplayedPage({ searchParams }: { searchParams: Pro
                   key={album.id}
                   className="flex gap-4 rounded-2xl border border-border/70 bg-card/50 p-4 backdrop-blur transition hover:border-primary/30"
                 >
-                  <Link href={`/album/${album.id}`} className="shrink-0">
+                  <Link href={`/album/${album.id}`} prefetch={false} className="shrink-0">
                     <AlbumCover src={album.cover_url} alt={album.title} className="size-24 rounded-xl" />
                   </Link>
 
                   <div className="min-w-0 flex-1 space-y-2">
                     <div>
                       <Link
-                        href={`/album/${album.id}`}
+                        href={`/album/${album.id}`} prefetch={false}
                         className="line-clamp-1 font-medium hover:underline"
                       >
                         {album.title}
@@ -232,7 +232,7 @@ export default async function UnplayedPage({ searchParams }: { searchParams: Pro
                     <div className="flex flex-wrap items-center gap-3">
                       <DiscoverAddButton albumId={album.id} />
                       <Link
-                        href={`/album/${album.id}`}
+                        href={`/album/${album.id}`} prefetch={false}
                         className="text-xs text-primary transition hover:underline"
                       >
                         Szczegóły

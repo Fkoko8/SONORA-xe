@@ -22,7 +22,7 @@ export default async function CatalogPage() {
     getCatalogSize(session.name).catch(() => 0),
     listCatalogCategories(session.name).catch(() => []),
     listCatalogGenres(session.name).catch(() => []),
-    getLibraryStats(session.name).catch(() => null),
+    getLibraryStats(session.name, { includeScrobbles: false }).catch(() => null),
   ])
 
   const owned = library?.totalAlbums ?? 0
