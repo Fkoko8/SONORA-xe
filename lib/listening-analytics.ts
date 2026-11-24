@@ -46,6 +46,14 @@ const DAY_MS = 86_400_000
 const SESSION_GAP_SECONDS = 30 * 60
 const TIME_ZONE = 'Europe/Warsaw'
 const WEEKDAYS = ['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Ndz']
+const WARSAW_DATE_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  hourCycle: 'h23',
+})
 
 function normalize(value: string | null | undefined) {
   return (value ?? '')
@@ -56,15 +64,7 @@ function normalize(value: string | null | undefined) {
 }
 
 function dateParts(timestampMs: number) {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(timestampMs))
-
+  const parts = WARSAW_DATE_FORMATTER.formatToParts(new Date(timestampMs))
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
   return {
     date: `${values.year}-${values.month}-${values.day}`,
