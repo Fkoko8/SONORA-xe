@@ -89,6 +89,7 @@ create table if not exists public.library_albums (
   album_id uuid not null references public.albums (id) on delete cascade,
   status text not null default 'want_to_listen'
     check (status in ('want_to_listen', 'listening', 'listened', 'abandoned')),
+  status_manually_set boolean not null default false,
   rating numeric(3, 1)
     check (rating is null or (rating >= 1.0 and rating <= 10.0)),
   -- manual ordering is deliberately independent from the numeric rating
@@ -103,6 +104,9 @@ create table if not exists public.library_albums (
   -- one row per (user, album): adding the same album twice is a no-op
   unique (username, album_id)
 );
+
+alter table public.library_albums
+  add column if not exists status_manually_set boolean not null default false;
 
 create index if not exists library_albums_username_idx on public.library_albums (username);
 create index if not exists library_albums_username_status_idx on public.library_albums (username, status);
