@@ -952,7 +952,8 @@ export async function bulkUpdateAlbums(
     const [rows] = await asUser(username, [
       q(
         `update public.library_albums set status = $2, status_manually_set = true, updated_at = now()
-         where album_id = any($1::uuid[]) and status is distinct from $2
+         where album_id = any($1::uuid[])
+           and (status is distinct from $2 or not status_manually_set)
          returning album_id`,
         [valid, operation.status],
       ),
