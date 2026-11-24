@@ -1064,8 +1064,8 @@ export async function getLibraryStats(
 
   const results = await asUser(username, queries)
   const albumRow = results[0]?.[0] ?? {}
-  const scrobbleRow =
-    options.includeScrobbles === false ? {} : results[1]?.[0] ?? {}
+  const scrobbleRow: Record<string, unknown> =
+    options.includeScrobbles === false ? {} : (results[1]?.[0] ?? {})
 
   return {
     totalAlbums: toNumber(albumRow.total_albums) ?? 0,
