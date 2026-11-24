@@ -359,8 +359,8 @@ async function resolveAlbumMetadata(
          l.rating
        from requested
        left join public.albums a
-         on lower(btrim(a.artist)) = lower(btrim(requested.artist))
-        and lower(btrim(a.title)) = lower(btrim(requested.album))
+         on lower(a.artist) = lower(btrim(requested.artist))
+        and lower(a.title) = lower(btrim(requested.album))
        left join public.library_albums l
          on l.album_id = a.id and l.username = $2`,
       [JSON.stringify(groups.map(({ artist, album }) => ({ artist, album }))), username],
