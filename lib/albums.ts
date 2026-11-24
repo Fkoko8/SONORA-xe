@@ -47,6 +47,7 @@ export type Album = {
   track_count: number | null
   duration_ms: number | null
   status: AlbumStatus
+  status_manually_set: boolean
   rating: number | null
   rank_position: number | null
   is_favorite: boolean
@@ -75,7 +76,7 @@ export type AlbumTrack = {
 const SELECT = `
   a.id, a.mbid, a.artist_mbid, a.title, a.artist, a.year, a.category, a.genre,
   a.cover_url, a.release_type, a.track_count, a.duration_ms,
-  l.status, l.rating, l.rank_position, l.is_favorite, l.review, l.notes,
+  l.status, l.status_manually_set, l.rating, l.rank_position, l.is_favorite, l.review, l.notes,
   l.played_count, l.last_played_at, l.created_at, l.updated_at
 `
 
@@ -146,6 +147,7 @@ export function mapAlbumRow(row: Record<string, unknown>): Album {
     // user does not own) has no status at all. Falling back to the column
     // default keeps the type honest instead of rendering `undefined`.
     status: (row.status as AlbumStatus | null | undefined) ?? 'want_to_listen',
+    status_manually_set: Boolean(row.status_manually_set),
     rating: toNumber(row.rating),
     rank_position: toNumber(row.rank_position),
     is_favorite: Boolean(row.is_favorite),
