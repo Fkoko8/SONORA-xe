@@ -17,6 +17,7 @@
     "artists:backfill": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs scripts/backfill-artist-images.mjs",
     "roulette:seed": "node scripts/seed-roulette.mjs",
     "match:lastfm": "node scripts/match-lastfm.mjs",
+    "listening:backfill": "node scripts/backfill-listening-time.mjs",
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {

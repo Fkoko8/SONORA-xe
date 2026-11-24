@@ -90,9 +90,9 @@ export default async function StatisticsPage() {
             Statystyki
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Wszystkie liczby pochodzą z Twojej biblioteki i zsynchronizowanych scrobble&apos;i.
-            Czas słuchania to suma długości utworów ze scrobble&apos;i, dla których mamy
-            czas trwania w katalogu; nie doliczamy całego albumu do każdego scrobble&apos;a.
+            Statystyki wykorzystują Twoją bibliotekę i zsynchronizowaną historię Last.fm.
+            Czas słuchania jest estymacją: sumuje pełną długość dopasowanego utworu dla
+            każdego scrobble&apos;a. Last.fm nie udostępnia rzeczywistego czasu odtwarzania.
           </p>
         </header>
 
@@ -118,8 +118,10 @@ export default async function StatisticsPage() {
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {estimated
-                ? `szacunek z ${formatNumber(listeningTime.coveredScrobbles)} scrobble'i`
-                : 'brak czasu trwania utworów'}
+                ? `${formatNumber(listeningTime.coveredScrobbles)} / ${formatNumber(listeningTime.totalScrobbles)} scrobble'i · ${listeningTime.coveragePercent.toLocaleString('pl-PL')}% pokrycia`
+                : listeningTime.totalScrobbles > 0
+                  ? `0 / ${formatNumber(listeningTime.totalScrobbles)} scrobble'i z dopasowaną długością`
+                  : 'brak zsynchronizowanych scrobble’i'}
             </p>
           </div>
 

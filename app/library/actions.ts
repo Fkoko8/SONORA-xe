@@ -401,6 +401,7 @@ export async function refreshTracklistAction(
   }
 
   revalidatePath(`/album/${id}`)
+  revalidatePath('/statistics')
   return { message: 'Pobrano tracklistę z MusicBrainz.' }
 }
 

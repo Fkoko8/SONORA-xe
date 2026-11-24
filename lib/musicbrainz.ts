@@ -248,9 +248,11 @@ export async function fetchTracklist(releaseGroupMbid: string): Promise<MbTrackl
   const tracks: MbTrack[] = []
   for (const medium of release.media) {
     for (const track of medium.tracks ?? []) {
-      const position = Number(track.position ?? track.number ?? tracks.length + 1)
+      // MusicBrainz track positions restart on every medium/disc.
+      // SONORA stores one flattened album tracklist, so assign a global
+      // sequential position to avoid collisions on multi-disc releases.
       tracks.push({
-        position: Number.isFinite(position) ? position : tracks.length + 1,
+        position: tracks.length + 1,
         title: track.title ?? 'Utwór bez tytułu',
         durationMs: typeof track.length === 'number' ? track.length : null,
       })

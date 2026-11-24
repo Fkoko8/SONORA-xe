@@ -117,10 +117,13 @@ create table if not exists public.album_tracks (
   title text not null,
   duration_ms integer,
   play_count integer not null default 0,
-  unique (album_id, position)
+  constraint album_tracks_username_album_position_key
+    unique (username, album_id, position)
 );
 
 create index if not exists album_tracks_album_idx on public.album_tracks (album_id);
+create index if not exists album_tracks_username_album_idx
+  on public.album_tracks (username, album_id);
 
 /* ------------------------------------------------------------------ */
 /* Last.fm scrobbles (mirror, deduplicated)                            */
