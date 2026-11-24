@@ -15,6 +15,7 @@ import { requireSession } from '@/lib/auth'
 import { getStatistics } from '@/lib/statistics'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat('pl-PL').format(value)
@@ -57,7 +58,7 @@ export default async function StatisticsPage() {
   let error: string | null = null
 
   try {
-    data = await getStatistics(session.name)
+    data = await getStatistics(session)
   } catch (cause) {
     error = cause instanceof Error ? cause.message : 'Nie udało się policzyć statystyk.'
   }
@@ -78,7 +79,7 @@ export default async function StatisticsPage() {
 
   const { stats, listeningTime, topArtistsLibrary, topArtistsScrobbled, topAlbums, topTracks, genres, activity, dailyActivity, yearlyActivity, ratingTrend, listenedTrend, mostReturned, longestPostponed, ratingDistribution, highestRated, ratingVsPlays } = data
 
-  const estimated = listeningTime.basedOn === 'album-durations'
+  const estimated = listeningTime.basedOn === 'lastfm-track-metadata'
 
   return (
     <>
@@ -90,9 +91,9 @@ export default async function StatisticsPage() {
             Statystyki
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Statystyki wykorzystują Twoją bibliotekę i zsynchronizowaną historię Last.fm.
-            Czas słuchania jest estymacją: sumuje pełną długość dopasowanego utworu dla
-            każdego scrobble&apos;a. Last.fm nie udostępnia rzeczywistego czasu odtwarzania.
+            Historia scrobble&apos;i, ich liczba, rankingi utworów i aktywność pochodzą bezpośrednio z Last.fm API.
+            SONORA przechowuje wyłącznie pomocnicze metadane długości utworów. Czas słuchania jest
+            estymacją pełnych długości utworów, a nie rzeczywistym czasem odtwarzania.
           </p>
         </header>
 
@@ -105,7 +106,7 @@ export default async function StatisticsPage() {
             <p className="font-display mt-2 text-2xl font-semibold">
               {formatNumber(stats.totalScrobbles)}
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">zapisane lokalnie</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">bezpośrednio z Last.fm API</p>
           </div>
 
           <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
@@ -118,10 +119,13 @@ export default async function StatisticsPage() {
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {estimated
-                ? `${formatNumber(listeningTime.coveredScrobbles)} / ${formatNumber(listeningTime.totalScrobbles)} scrobble'i · ${listeningTime.coveragePercent.toLocaleString('pl-PL')}% pokrycia`
+                ? `${formatNumber(listeningTime.coveredScrobbles)} / ${formatNumber(listeningTime.fetchedScrobbles)} pobranych scrobble'i · ${listeningTime.coveragePercent.toLocaleString('pl-PL')}% pokrycia`
                 : listeningTime.totalScrobbles > 0
-                  ? `0 / ${formatNumber(listeningTime.totalScrobbles)} scrobble'i z dopasowaną długością`
-                  : 'brak zsynchronizowanych scrobble’i'}
+                  ? `0 / ${formatNumber(listeningTime.fetchedScrobbles)} pobranych scrobble'i z dopasowaną długością`
+                  : 'brak scrobble’i w Last.fm'}
+              {!listeningTime.historyComplete
+                ? ` · pobrano ${formatNumber(listeningTime.fetchedScrobbles)} z ${formatNumber(listeningTime.totalScrobbles)} wpisów Last.fm`
+                : ''}
             </p>
           </div>
 
@@ -141,13 +145,13 @@ export default async function StatisticsPage() {
           <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
             <p className="flex items-center gap-1.5 text-xs tracking-[0.14em] text-muted-foreground uppercase">
               <Music4 className="size-3.5" />
-              Odsłuchy
+              Albumy przesłuchane
             </p>
             <p className="font-display mt-2 text-2xl font-semibold">
-              {formatNumber(stats.totalPlays)}
+              {formatNumber(stats.listenedAlbums)}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {formatNumber(stats.totalAlbums)} albumów w bibliotece
+              oznaczone jako przesłuchane w bibliotece
             </p>
           </div>
         </section>
@@ -246,30 +250,43 @@ export default async function StatisticsPage() {
           <Panel title="Najczęściej odtwarzane albumy" icon={Music4}>
             {topAlbums.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Brak odtworzeń — zsynchronizuj Last.fm, żeby zobaczyć ten ranking.
+                Brak albumów w historii Last.fm.
               </p>
             ) : (
               <ol className="space-y-3">
                 {topAlbums.map((album, index) => (
-                  <li key={album.id} className="flex items-center gap-3">
+                  <li key={`${album.artist}::${album.title}`} className="flex items-center gap-3">
                     <span className="w-5 shrink-0 text-right text-xs text-muted-foreground">
                       {index + 1}
                     </span>
-                    <Link href={`/library/${album.id}`} className="shrink-0">
+                    {album.id ? (
+                      <Link href={`/library/${album.id}`} className="shrink-0">
+                        <AlbumCover
+                          src={album.coverUrl}
+                          alt={album.title}
+                          className="size-10 rounded-lg"
+                          iconClassName="size-4"
+                        />
+                      </Link>
+                    ) : (
                       <AlbumCover
                         src={album.coverUrl}
                         alt={album.title}
                         className="size-10 rounded-lg"
                         iconClassName="size-4"
                       />
-                    </Link>
+                    )}
                     <div className="min-w-0 flex-1">
-                      <Link
-                        href={`/library/${album.id}`}
-                        className="block truncate text-sm font-medium hover:underline"
-                      >
-                        {album.title}
-                      </Link>
+                      {album.id ? (
+                        <Link
+                          href={`/library/${album.id}`}
+                          className="block truncate text-sm font-medium hover:underline"
+                        >
+                          {album.title}
+                        </Link>
+                      ) : (
+                        <span className="block truncate text-sm font-medium">{album.title}</span>
+                      )}
                       <p className="truncate text-xs text-muted-foreground">{album.artist}</p>
                     </div>
                     <span className="shrink-0 text-xs text-muted-foreground">
@@ -346,30 +363,43 @@ export default async function StatisticsPage() {
           >
             {mostReturned.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Brak przypisanych odsłuchów — zsynchronizuj Last.fm.
+                Brak albumów w historii Last.fm.
               </p>
             ) : (
               <ol className="space-y-3">
                 {mostReturned.map((album, index) => (
-                  <li key={album.id} className="flex items-center gap-3">
+                  <li key={`${album.artist}::${album.title}`} className="flex items-center gap-3">
                     <span className="w-5 shrink-0 text-right text-xs text-muted-foreground">
                       {index + 1}
                     </span>
-                    <Link href={`/library/${album.id}`} className="shrink-0">
+                    {album.id ? (
+                      <Link href={`/library/${album.id}`} className="shrink-0">
+                        <AlbumCover
+                          src={album.coverUrl}
+                          alt={album.title}
+                          className="size-10 rounded-lg"
+                          iconClassName="size-4"
+                        />
+                      </Link>
+                    ) : (
                       <AlbumCover
                         src={album.coverUrl}
                         alt={album.title}
                         className="size-10 rounded-lg"
                         iconClassName="size-4"
                       />
-                    </Link>
+                    )}
                     <div className="min-w-0 flex-1">
-                      <Link
-                        href={`/library/${album.id}`}
-                        className="block truncate text-sm font-medium hover:underline"
-                      >
-                        {album.title}
-                      </Link>
+                      {album.id ? (
+                        <Link
+                          href={`/library/${album.id}`}
+                          className="block truncate text-sm font-medium hover:underline"
+                        >
+                          {album.title}
+                        </Link>
+                      ) : (
+                        <span className="block truncate text-sm font-medium">{album.title}</span>
+                      )}
                       <p className="truncate text-xs text-muted-foreground">{album.artist}</p>
                     </div>
                     <span className="shrink-0 text-xs text-muted-foreground">

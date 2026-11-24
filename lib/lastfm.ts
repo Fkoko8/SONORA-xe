@@ -170,8 +170,8 @@ export async function lastfmRequest<T>(
           throw new LastfmError(`Last.fm zwrócił odpowiedź inną niż JSON (${response.status}).`)
         }
 
-        if (payload.error === 8 && attempt < 2) {
-          lastError = new LastfmError('Last.fm ograniczył liczbę zapytań — ponawiam.')
+        if ([8, 11, 16, 29].includes(Number(payload.error)) && attempt < 2) {
+          lastError = new LastfmError('Last.fm chwilowo ograniczył lub odrzucił zapytanie — ponawiam.')
           continue
         }
 
@@ -257,7 +257,13 @@ export type LfTrack = {
 export type RecentTracks = {
   recenttracks: {
     track: LfTrack[]
-    '@attr': { user: string; total: string; page: string; perPage: string }
+    '@attr': {
+      user: string
+      total: string
+      page: string
+      perPage: string
+      totalPages?: string
+    }
   }
 }
 
@@ -426,7 +432,105 @@ export async function getRecentTracks(
     'user.getRecentTracks',
     { user: session.name, limit, page },{ ...session, sk: session.sk },
   )
-  return data.recenttracks
+
+  // The API can serialize a single result as an object instead of an array.
+  // Normalize once here so every existing screen can safely use .map/.find.
+  const rawTrack = data.recenttracks.track as unknown as LfTrack[] | LfTrack | undefined
+  const track = !rawTrack ? [] : Array.isArray(rawTrack) ? rawTrack : [rawTrack]
+
+  return { ...data.recenttracks, track }
+}
+
+export type LastfmScrobble = {
+  artist: string
+  album: string | null
+  track: string
+  uts: number
+  mbid: string | null
+  albumMbid: string | null
+}
+
+export type LastfmHistory = {
+  /** Exact lifetime count reported by user.getRecentTracks. */
+  totalScrobbles: number
+  /** Actual timestamped scrobbles fetched from the API in this response. */
+  scrobbles: LastfmScrobble[]
+  fetchedScrobbles: number
+  complete: boolean
+}
+
+const RECENT_TRACKS_PAGE_SIZE = 200
+// A safety ceiling prevents a single server render from making hundreds of
+// sequential API requests for very old/high-volume accounts. The API total
+// remains exact and complete tells the UI when this ceiling was reached.
+const MAX_RECENT_TRACKS_PAGES = 100
+
+/**
+ * Reads the Last.fm history itself. This deliberately does not read the local
+ * scrobbles mirror: that table is only used by sync/import workflows and may
+ * be incomplete or behind the user's Last.fm profile.
+ */
+export async function getAllScrobblesFromLastfm(
+  session: LastfmSession,
+): Promise<LastfmHistory> {
+  const firstPage = await getRecentTracks(session, RECENT_TRACKS_PAGE_SIZE, 1)
+  const attrs = firstPage['@attr']
+  const totalScrobbles = Math.max(0, Number(attrs?.total ?? 0) || 0)
+  const reportedPages = Math.max(
+    1,
+    Number(attrs?.totalPages ?? Math.ceil(totalScrobbles / RECENT_TRACKS_PAGE_SIZE)) || 1,
+  )
+  const pagesToFetch = Math.min(reportedPages, MAX_RECENT_TRACKS_PAGES)
+  const scrobbles: LastfmScrobble[] = []
+
+  const appendPage = (tracks: LfTrack[]) => {
+    for (const track of tracks) {
+      // Last.fm inserts a timestamp-less now-playing item on the first page.
+      if (track['@attr']?.nowplaying === 'true' || !track.date?.uts) continue
+
+      const uts = Number(track.date.uts)
+      const artist = lfArtistName(track.artist)
+      if (!Number.isFinite(uts) || uts <= 0 || !artist || !track.name?.trim()) continue
+
+      const albumValue = track.album as unknown
+      const album = lfAlbumName(albumValue)
+      const albumRecord =
+        albumValue && typeof albumValue === 'object'
+          ? (albumValue as Record<string, unknown>)
+          : null
+
+      scrobbles.push({
+        artist,
+        album,
+        track: track.name.trim(),
+        uts,
+        mbid: typeof track.mbid === 'string' && track.mbid.trim() ? track.mbid.trim() : null,
+        albumMbid:
+          typeof albumRecord?.mbid === 'string' && albumRecord.mbid.trim()
+            ? albumRecord.mbid.trim()
+            : null,
+      })
+    }
+  }
+
+  const asTrackArray = (value: LfTrack[] | LfTrack | undefined) =>
+    !value ? [] : Array.isArray(value) ? value : [value]
+
+  appendPage(asTrackArray(firstPage.track))
+
+  for (let page = 2; page <= pagesToFetch; page += 1) {
+    // Keep page requests gentle on Last.fm's public API.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const result = await getRecentTracks(session, RECENT_TRACKS_PAGE_SIZE, page)
+    appendPage(asTrackArray(result.track))
+  }
+
+  return {
+    totalScrobbles,
+    scrobbles,
+    fetchedScrobbles: scrobbles.length,
+    complete: pagesToFetch >= reportedPages && scrobbles.length >= totalScrobbles,
+  }
 }
 
 export async function getTopArtists(session: LastfmSession, limit = 12) {

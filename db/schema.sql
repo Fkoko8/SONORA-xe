@@ -145,6 +145,27 @@ create table if not exists public.scrobbles (
 create index if not exists scrobbles_username_uts_idx on public.scrobbles (username, uts desc);
 create index if not exists scrobbles_album_idx on public.scrobbles (album_id);
 
+/* ------------------------------------------------------------------ */
+/* Last.fm track metadata cache (not a scrobble mirror)                */
+/* ------------------------------------------------------------------ */
+
+create table if not exists public.lastfm_track_durations (
+  username text not null,
+  artist_key text not null,
+  album_key text not null default '',
+  track_key text not null,
+  artist text not null,
+  album text,
+  track text not null,
+  duration_ms integer,
+  source text not null default 'lastfm-album-info',
+  checked_at timestamptz not null default now(),
+  primary key (username, artist_key, album_key, track_key)
+);
+
+create index if not exists lastfm_track_durations_user_idx
+  on public.lastfm_track_durations (username);
+
 create table if not exists public.sync_state (
   username text primary key,
   last_synced_at timestamptz,
@@ -362,8 +383,9 @@ declare
   target text;
 begin
   foreach target in array array[
-    'library_albums', 'album_tracks', 'scrobbles', 'sync_state', 'roulette_draws',
-    'preferences', 'album_events', 'collections', 'collection_items', 'sync_history'
+    'library_albums', 'album_tracks', 'scrobbles', 'lastfm_track_durations',
+    'sync_state', 'roulette_draws', 'preferences', 'album_events', 'collections',
+    'collection_items', 'sync_history'
   ]
   loop
     execute format('alter table public.%I enable row level security', target);
