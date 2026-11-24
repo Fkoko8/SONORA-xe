@@ -359,6 +359,7 @@ export async function importDataAction(
       session.name,
       match.id,
       album.status ?? 'want_to_listen',
+      album.status !== undefined,
     ).catch(() => null)
 
     if (!membership) {
