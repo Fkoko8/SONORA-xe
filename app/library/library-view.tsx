@@ -256,7 +256,7 @@ export async function LibraryView({
                     key={album.id}
                     className="flex gap-4 rounded-2xl border border-border/70 bg-card/50 p-4 backdrop-blur transition hover:border-primary/30"
                   >
-                    <Link href={`/album/${album.id}`} className="shrink-0">
+                    <Link href={`/album/${album.id}`} prefetch={false} className="shrink-0">
                       <AlbumCover
                         src={album.cover_url}
                         alt={album.title}
@@ -275,7 +275,7 @@ export async function LibraryView({
                     key={album.id}
                     className="flex flex-wrap items-center gap-4 px-4 py-3 transition hover:bg-muted/40"
                   >
-                    <Link href={`/album/${album.id}`} className="shrink-0">
+                    <Link href={`/album/${album.id}`} prefetch={false} className="shrink-0">
                       <AlbumCover
                         src={album.cover_url}
                         alt={album.title}
@@ -286,7 +286,7 @@ export async function LibraryView({
 
                     <div className="min-w-0 flex-1 sm:min-w-[180px]">
                       <Link
-                        href={`/album/${album.id}`}
+                        href={`/album/${album.id}`} prefetch={false}
                         className="block truncate text-sm font-medium hover:underline"
                       >
                         {album.title}
@@ -356,7 +356,7 @@ function AlbumCardBody({ album }: { album: Awaited<ReturnType<typeof listAlbums>
   return (
     <div className="min-w-0 flex-1 space-y-2">
       <div>
-        <Link href={`/album/${album.id}`} className="line-clamp-1 font-medium hover:underline">
+        <Link href={`/album/${album.id}`} prefetch={false} className="line-clamp-1 font-medium hover:underline">
           {album.title}
         </Link>
         <p className="line-clamp-1 text-sm text-muted-foreground">
@@ -388,7 +388,7 @@ function AlbumCardBody({ album }: { album: Awaited<ReturnType<typeof listAlbums>
       />
 
       <Link
-        href={`/album/${album.id}`}
+        href={`/album/${album.id}`} prefetch={false}
         className="inline-flex items-center gap-1 text-xs text-primary transition hover:underline"
       >
         Szczegóły
