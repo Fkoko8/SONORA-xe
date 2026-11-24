@@ -472,7 +472,8 @@ export async function refreshAlbumTrackPlays(username: string, albumId: string) 
       `update public.album_tracks t
        set play_count = coalesce((
          select count(*)::int from public.scrobbles s
-         where s.album_id = t.album_id and lower(s.track) = lower(t.title)
+         where s.username = $1 and s.album_id = t.album_id
+           and lower(trim(s.track)) = lower(trim(t.title))
        ), 0)
        where t.username = $1 and t.album_id = $2`,
       [username, albumId],
