@@ -1036,8 +1036,11 @@ export type LibraryStats = {
  * for a different purpose and is read from `lib/catalog` — mixing the two here
  * is exactly the confusion this split exists to prevent.
  */
-export async function getLibraryStats(username: string): Promise<LibraryStats> {
-  const results = await asUser(username, [
+export async function getLibraryStats(
+  username: string,
+  options: { includeScrobbles?: boolean } = {},
+): Promise<LibraryStats> {
+  const queries = [
     q(
       `select
          count(*)::int as total_albums,
@@ -1051,11 +1054,18 @@ export async function getLibraryStats(username: string): Promise<LibraryStats> {
        ${FROM}`,
       [],
     ),
-    q(`select count(*)::int as n from public.scrobbles`, []),
-  ])
+  ]
 
+  // The statistics page supplies the authoritative scrobble count from the
+  // Last.fm API. Avoid a second, potentially incomplete local mirror query.
+  if (options.includeScrobbles !== false) {
+    queries.push(q(`select count(*)::int as n from public.scrobbles`, []))
+  }
+
+  const results = await asUser(username, queries)
   const albumRow = results[0]?.[0] ?? {}
-  const scrobbleRow = results[1]?.[0] ?? {}
+  const scrobbleRow: Record<string, unknown> =
+    options.includeScrobbles === false ? {} : (results[1]?.[0] ?? {})
 
   return {
     totalAlbums: toNumber(albumRow.total_albums) ?? 0,
