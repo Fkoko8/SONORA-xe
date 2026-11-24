@@ -1,4 +1,4 @@
-import { asUser, q } from '@/lib/db'
+import { asUser, asUserOne, q } from '@/lib/db'
 import {
   getRatingDistribution,
   getLibraryStats,
@@ -28,6 +28,7 @@ export type ListeningTimeEstimate = {
   coveredScrobbles: number
   coveragePercent: number
   historyComplete: boolean
+  durationMetadataAvailable: boolean
   basedOn: 'lastfm-track-metadata' | 'none'
 }
 
@@ -98,6 +99,117 @@ const FROM = `
   join public.albums a on a.id = l.album_id
 `
 
+const LASTFM_HISTORY_CACHE_TTL_MS = 5 * 60 * 1000
+
+type CachedLastfmHistory = {
+  history: Awaited<ReturnType<typeof getAllScrobblesFromLastfm>>
+  fetchedAt: number
+}
+
+async function readLastfmHistoryCache(username: string): Promise<CachedLastfmHistory | null> {
+  try {
+    const row = await asUserOne<Record<string, unknown>>(username, [
+      q(
+        `select total_scrobbles, fetched_scrobbles, is_complete, scrobbles, fetched_at
+         from public.lastfm_history_cache
+         where username = $1
+         limit 1`,
+        [username],
+      ),
+    ])
+    if (!row) return null
+
+    const payload =
+      typeof row.scrobbles === 'string' ? JSON.parse(row.scrobbles) : row.scrobbles
+    if (!Array.isArray(payload)) return null
+
+    const scrobbles = payload.filter((item): item is LastfmScrobble => {
+      if (!item || typeof item !== 'object') return false
+      const value = item as Record<string, unknown>
+      return (
+        typeof value.artist === 'string' &&
+        typeof value.track === 'string' &&
+        Number.isFinite(Number(value.uts))
+      )
+    })
+
+    const fetchedAt = new Date(String(row.fetched_at)).getTime()
+    if (!Number.isFinite(fetchedAt)) return null
+
+    return {
+      history: {
+        totalScrobbles: toNumber(row.total_scrobbles) ?? 0,
+        scrobbles,
+        fetchedScrobbles: toNumber(row.fetched_scrobbles) ?? scrobbles.length,
+        complete: Boolean(row.is_complete),
+      },
+      fetchedAt,
+    }
+  } catch (error) {
+    // A missing migration must not take down the whole Statistics page. The
+    // live API remains the source of truth; persistence is only an optimization.
+    console.warn('[statistics] Last.fm history cache unavailable', error)
+    return null
+  }
+}
+
+async function writeLastfmHistoryCache(
+  username: string,
+  history: Awaited<ReturnType<typeof getAllScrobblesFromLastfm>>,
+) {
+  try {
+    await asUser(username, [
+      q(
+        `insert into public.lastfm_history_cache
+           (username, total_scrobbles, fetched_scrobbles, is_complete, scrobbles, fetched_at)
+         values ($1, $2, $3, $4, $5::jsonb, now())
+         on conflict (username) do update set
+           total_scrobbles = excluded.total_scrobbles,
+           fetched_scrobbles = excluded.fetched_scrobbles,
+           is_complete = excluded.is_complete,
+           scrobbles = excluded.scrobbles,
+           fetched_at = now()`,
+        [
+          username,
+          history.totalScrobbles,
+          history.fetchedScrobbles,
+          history.complete,
+          JSON.stringify(history.scrobbles),
+        ],
+      ),
+    ])
+  } catch (error) {
+    console.warn('[statistics] Could not persist Last.fm history cache', error)
+  }
+}
+
+/**
+ * Serve a recent API snapshot for five minutes. This avoids paginating the
+ * complete Last.fm account history on every page visit. If the cache is stale,
+ * refresh it from Last.fm; if the API is temporarily unavailable, use the last
+ * successful API snapshot rather than rendering a broken statistics page.
+ */
+async function getLastfmHistory(
+  session: LastfmSession,
+): Promise<Awaited<ReturnType<typeof getAllScrobblesFromLastfm>>> {
+  const cached = await readLastfmHistoryCache(session.name)
+  if (cached && Date.now() - cached.fetchedAt < LASTFM_HISTORY_CACHE_TTL_MS) {
+    return cached.history
+  }
+
+  try {
+    const history = await getAllScrobblesFromLastfm(session)
+    await writeLastfmHistoryCache(session.name, history)
+    return history
+  } catch (error) {
+    if (cached) {
+      console.warn('[statistics] Last.fm is unavailable; serving last successful API snapshot', error)
+      return cached.history
+    }
+    throw error
+  }
+}
+
 function normalizeMetadataKey(value: string | null | undefined) {
   return (value ?? '')
     .normalize('NFKC')
@@ -127,19 +239,28 @@ async function getListeningTime(
   username: string,
   history: Awaited<ReturnType<typeof getAllScrobblesFromLastfm>>,
 ): Promise<ListeningTimeEstimate> {
-  const [rows] = await asUser(username, [
-    q(
-      `select artist_key, album_key, track_key, duration_ms
-       from public.lastfm_track_durations
-       where username = $1 and duration_ms > 0`,
-      [username],
-    ),
-  ])
+  let rows: Record<string, unknown>[] = []
+  let durationMetadataAvailable = true
+
+  try {
+    const result = await asUser(username, [
+      q(
+        `select artist_key, album_key, track_key, duration_ms
+         from public.lastfm_track_durations
+         where username = $1 and duration_ms > 0`,
+        [username],
+      ),
+    ])
+    rows = result[0] as Record<string, unknown>[]
+  } catch (error) {
+    durationMetadataAvailable = false
+    console.warn('[statistics] Track-duration metadata is unavailable; apply migration 005', error)
+  }
 
   const exactDurations = new Map<string, number>()
   const albumlessDurations = new Map<string, number>()
 
-  for (const row of rows as Record<string, unknown>[]) {
+  for (const row of rows) {
     const artistKey = String(row.artist_key ?? '')
     const albumKey = String(row.album_key ?? '')
     const trackKey = String(row.track_key ?? '')
@@ -180,6 +301,7 @@ async function getListeningTime(
         ? Math.round((coveredScrobbles / coverageDenominator) * 1000) / 10
         : 0,
     historyComplete: history.complete,
+    durationMetadataAvailable,
     basedOn: totalMs > 0 ? 'lastfm-track-metadata' : 'none',
   }
 }
@@ -215,56 +337,6 @@ function groupScrobblesByAlbum(scrobbles: LastfmScrobble[]): AlbumScrobbleGroup[
   }))
 }
 
-async function getGenresFromHistory(
-  username: string,
-  scrobbles: LastfmScrobble[],
-): Promise<GenreSlice[]> {
-  const groups = groupScrobblesByAlbum(scrobbles)
-  if (groups.length === 0) return []
-
-  const [rows] = await asUser(username, [
-    q(
-      `with requested as (
-         select *
-         from jsonb_to_recordset($1::jsonb) as item(
-           artist text,
-           album text,
-           scrobbles integer
-         )
-       )
-       select
-         a.genre,
-         count(*)::int as albums,
-         coalesce(sum(requested.scrobbles), 0)::int as plays,
-         avg(l.rating)::numeric(4,2) as avg_rating
-       from requested
-       join public.albums a
-         on lower(btrim(a.artist)) = lower(btrim(requested.artist))
-        and lower(btrim(a.title)) = lower(btrim(requested.album))
-       left join public.library_albums l
-         on l.album_id = a.id and l.username = $2
-       where a.genre is not null and a.genre <> ''
-       group by a.genre
-       order by plays desc, albums desc
-       limit 12`,
-      [
-        JSON.stringify(groups.map(({ artist, album, scrobbles: plays }) => ({
-          artist,
-          album,
-          scrobbles: plays,
-        }))),
-        username,
-      ],
-    ),
-  ])
-
-  return (rows as Record<string, unknown>[]).map((row) => ({
-    genre: String(row.genre),
-    albums: toNumber(row.albums) ?? 0,
-    plays: toNumber(row.plays) ?? 0,
-    avgRating: toNumber(row.avg_rating),
-  }))
-}
 
 async function resolveAlbumMetadata(
   username: string,
@@ -380,49 +452,77 @@ function getActivityFromHistory(scrobbles: LastfmScrobble[]) {
   return { activity, dailyActivity, yearlyActivity }
 }
 
-async function getTopAlbumsFromHistory(
-  username: string,
-  scrobbles: LastfmScrobble[],
+function getTopAlbumsFromHistory(
+  groups: AlbumScrobbleGroup[],
+  metadata: Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null }>,
   limit = 10,
-): Promise<MostPlayedAlbum[]> {
-  const groups = groupScrobblesByAlbum(scrobbles)
+): MostPlayedAlbum[] {
+  return [...groups]
     .sort((a, b) => b.scrobbles - a.scrobbles || a.album.localeCompare(b.album))
     .slice(0, limit)
-  const metadata = await resolveAlbumMetadata(username, groups)
-
-  return groups.map((group) => {
-    const entry = metadata.get(`${normalizeMetadataKey(group.artist)}::${normalizeMetadataKey(group.album)}`)
-    return {
-      id: entry?.id ?? null,
-      title: group.album,
-      artist: group.artist,
-      plays: group.scrobbles,
-      coverUrl: entry?.coverUrl ?? null,
-      rating: entry?.rating ?? null,
-    }
-  })
+    .map((group) => {
+      const entry = metadata.get(`${normalizeMetadataKey(group.artist)}::${normalizeMetadataKey(group.album)}`)
+      return {
+        id: entry?.id ?? null,
+        title: group.album,
+        artist: group.artist,
+        plays: group.scrobbles,
+        coverUrl: entry?.coverUrl ?? null,
+        rating: entry?.rating ?? null,
+      }
+    })
 }
 
-async function getMostReturnedFromHistory(
-  username: string,
-  scrobbles: LastfmScrobble[],
+function getMostReturnedFromHistory(
+  groups: AlbumScrobbleGroup[],
+  metadata: Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null }>,
   limit = 8,
 ) {
-  const groups = groupScrobblesByAlbum(scrobbles)
+  return [...groups]
     .sort((a, b) => b.days - a.days || b.scrobbles - a.scrobbles)
     .slice(0, limit)
-  const metadata = await resolveAlbumMetadata(username, groups)
+    .map((group) => {
+      const entry = metadata.get(`${normalizeMetadataKey(group.artist)}::${normalizeMetadataKey(group.album)}`)
+      return {
+        id: entry?.id ?? null,
+        title: group.album,
+        artist: group.artist,
+        coverUrl: entry?.coverUrl ?? null,
+        scrobbles: group.scrobbles,
+      }
+    })
+}
 
-  return groups.map((group) => {
+function getGenresFromHistory(
+  groups: AlbumScrobbleGroup[],
+  metadata: Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null }>,
+): GenreSlice[] {
+  const totals = new Map<string, { albums: number; plays: number; ratings: number[] }>()
+
+  for (const group of groups) {
     const entry = metadata.get(`${normalizeMetadataKey(group.artist)}::${normalizeMetadataKey(group.album)}`)
-    return {
-      id: entry?.id ?? null,
-      title: group.album,
-      artist: group.artist,
-      coverUrl: entry?.coverUrl ?? null,
-      scrobbles: group.scrobbles,
-    }
-  })
+    const genre = entry?.genre
+    if (!genre) continue
+
+    const current = totals.get(genre) ?? { albums: 0, plays: 0, ratings: [] }
+    current.albums += 1
+    current.plays += group.scrobbles
+    if (entry.rating !== null) current.ratings.push(entry.rating)
+    totals.set(genre, current)
+  }
+
+  return [...totals.entries()]
+    .map(([genre, value]) => ({
+      genre,
+      albums: value.albums,
+      plays: value.plays,
+      avgRating:
+        value.ratings.length > 0
+          ? value.ratings.reduce((sum, rating) => sum + rating, 0) / value.ratings.length
+          : null,
+    }))
+    .sort((a, b) => b.plays - a.plays || b.albums - a.albums)
+    .slice(0, 12)
 }
 
 async function getHighestRated(username: string, limit = 10): Promise<HighestRated[]> {
@@ -457,8 +557,8 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
     ratingDistribution,
     highestRated,
   ] = await Promise.all([
-    getLibraryStats(username),
-    getAllScrobblesFromLastfm(session),
+    getLibraryStats(username, { includeScrobbles: false }),
+    getLastfmHistory(session),
     listArtists(username),
     getRatingTrend(username, 12),
     getListenedTrend(username, 12),
@@ -467,25 +567,23 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
     getHighestRated(username, 10),
   ])
 
-  // All listening-history metrics below come from Last.fm's live API response.
-  // Only album ratings, genres, artwork, and track-duration metadata are read
-  // from SONORA's database.
+  // Listening facts come from the Last.fm API snapshot. SONORA's database is
+  // consulted only for duration metadata, genres, ratings and artwork.
   stats.totalScrobbles = history.totalScrobbles
   const listeningTime = await getListeningTime(username, history)
   const activityData = getActivityFromHistory(history.scrobbles)
   const topArtistsScrobbled = getTopScrobbledArtistsFromHistory(history.scrobbles, 10)
   const topTracks = getTopScrobbledTracksFromHistory(history.scrobbles, 10)
 
-  const [topAlbums, mostReturned, genres] = await Promise.all([
-    getTopAlbumsFromHistory(username, history.scrobbles, 10),
-    getMostReturnedFromHistory(username, history.scrobbles, 8),
-    getGenresFromHistory(username, history.scrobbles),
-  ])
+  // Resolve every unique album once; top albums, genres, most-returned and
+  // rating-vs-plays all reuse this single metadata lookup.
+  const historyAlbumGroups = groupScrobblesByAlbum(history.scrobbles)
+  const historyAlbumMeta = await resolveAlbumMetadata(username, historyAlbumGroups)
+  const topAlbums = getTopAlbumsFromHistory(historyAlbumGroups, historyAlbumMeta, 10)
+  const mostReturned = getMostReturnedFromHistory(historyAlbumGroups, historyAlbumMeta, 8)
+  const genres = getGenresFromHistory(historyAlbumGroups, historyAlbumMeta)
 
-  // Rating-vs-plays joins user ratings to counts from the live Last.fm history.
-  const historyAlbumCounts = groupScrobblesByAlbum(history.scrobbles)
-  const historyAlbumMeta = await resolveAlbumMetadata(username, historyAlbumCounts)
-  const ratingVsPlays: ScatterPoint[] = historyAlbumCounts.flatMap((group) => {
+  const ratingVsPlays: ScatterPoint[] = historyAlbumGroups.flatMap((group) => {
     const entry = historyAlbumMeta.get(
       `${normalizeMetadataKey(group.artist)}::${normalizeMetadataKey(group.album)}`,
     )
