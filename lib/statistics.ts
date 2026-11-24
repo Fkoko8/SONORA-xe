@@ -25,7 +25,9 @@ import {
 
 export type ListeningTimeEstimate = {
   totalMs: number
+  totalScrobbles: number
   coveredScrobbles: number
+  coveragePercent: number
   basedOn: 'album-durations' | 'none'
 }
 
@@ -117,30 +119,75 @@ async function getGenres(username: string): Promise<GenreSlice[]> {
 }
 
 /**
- * Listening time can only be estimated: Last.fm does not expose per-scrobble
- * durations, so this multiplies each album's known duration by its scrobble
- * count and reports how many albums it could actually cover. Only albums the
- * user actually owns are counted, since the play counts live on the membership.
+ * Last.fm stores scrobble timestamps, not the actual playback duration.
+ * We therefore estimate time from known track lengths. Every scrobble can
+ * contribute at most one track duration: ambiguous duplicate track titles
+ * are excluded instead of multiplying the result.
+ *
+ * Tracklists are user-scoped. The fallback album lookup also handles older
+ * scrobbles which were not linked to catalog albums during their original sync.
  */
 async function getListeningTime(username: string): Promise<ListeningTimeEstimate> {
   const [rows] = await asUser(username, [
     q(
-      `select coalesce(sum(t.duration_ms), 0)::bigint as total_ms,
-              count(*) filter (where t.duration_ms is not null)::int as covered
-       from public.scrobbles s
-       join public.album_tracks t
-         on t.album_id = s.album_id and lower(trim(t.title)) = lower(trim(s.track))
-       where s.username = $1`,
+      `with user_scrobbles as (
+         select s.id, s.album_id, s.artist, s.album, s.track
+         from public.scrobbles s
+         where s.username = $1
+       ),
+       resolved_scrobbles as (
+         select
+           s.id,
+           s.track,
+           coalesce(s.album_id, fallback.album_id) as album_id
+         from user_scrobbles s
+         left join lateral (
+           select min(a.id::text)::uuid as album_id
+           from public.albums a
+           where s.album_id is null
+             and s.album is not null
+             and lower(btrim(a.artist)) = lower(btrim(s.artist))
+             and lower(btrim(a.title)) = lower(btrim(s.album))
+           having count(*) = 1
+         ) fallback on true
+       ),
+       per_scrobble as (
+         select
+           s.id,
+           matched.duration_ms
+         from resolved_scrobbles s
+         left join lateral (
+           select min(t.duration_ms)::bigint as duration_ms
+           from public.album_tracks t
+           where t.username = $1
+             and t.album_id = s.album_id
+             and lower(regexp_replace(btrim(t.title), '[[:space:]]+', ' ', 'g'))
+               = lower(regexp_replace(btrim(s.track), '[[:space:]]+', ' ', 'g'))
+           having count(*) = 1 and min(t.duration_ms) is not null
+         ) matched on true
+       )
+       select
+         coalesce(sum(duration_ms), 0)::bigint as total_ms,
+         count(*)::int as total_scrobbles,
+         count(*) filter (where duration_ms is not null)::int as covered_scrobbles
+       from per_scrobble`,
       [username],
     ),
   ])
+
   const row = (rows as Record<string, unknown>[])[0] ?? {}
   const totalMs = toNumber(row.total_ms) ?? 0
-  const covered = toNumber(row.covered) ?? 0
+  const totalScrobbles = toNumber(row.total_scrobbles) ?? 0
+  const coveredScrobbles = toNumber(row.covered_scrobbles) ?? 0
 
   return {
     totalMs,
-    coveredScrobbles: covered,
+    totalScrobbles,
+    coveredScrobbles,
+    coveragePercent:
+      totalScrobbles > 0
+        ? Math.round((coveredScrobbles / totalScrobbles) * 1000) / 10
+        : 0,
     basedOn: totalMs > 0 ? 'album-durations' : 'none',
   }
 }
