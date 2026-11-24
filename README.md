@@ -48,6 +48,7 @@ Scrobble wskazuje, że Last.fm zarejestrował utwór z albumu. **Nie dowodzi, ż
 ### Rozumiej swój gust
 
 - Przeglądaj aktywność, rankingi i statystyki oparte na danych Last.fm.
+- Analizuj kalendarz aktywności, godziny słuchania, dni tygodnia, serie i sesje zdefiniowane przerwą dłuższą niż 30 minut.
 - Zobacz, jak historia słuchania łączy się z Twoimi ocenami.
 - Wracaj do osi czasu z albumami, zmianami i własnymi opiniami.
 
@@ -77,7 +78,7 @@ Podczas synchronizacji SONORA dopasowuje zapisane scrobble’e do katalogu. Gdy 
 ### Automatyczna synchronizacja i statusy
 
 - Podczas budowania wdrożenia **Production** Vercel uruchamia `scripts/migrate.mjs` (ten sam skrypt co `pnpm db:migrate`) przed `next build`. Migracje są śledzone i pomijane, jeśli zostały już zastosowane. Build Preview i lokalny build nie wykonują migracji.
-- Vercel Cron uruchamia synchronizację Last.fm co godzinę. Synchronizacja jest przyrostowa i pomija konto, którego ostatnia synchronizacja odbyła się mniej niż 55 minut wcześniej.
+- Vercel Cron w planie Hobby uruchamia synchronizację Last.fm raz dziennie o 03:00 UTC. Synchronizacja jest przyrostowa i pomija konto, którego ostatnia synchronizacja odbyła się mniej niż 55 minut wcześniej.
 - Scrobble’e są źródłem informacji o odsłuchaniu. Status zarządzany automatycznie zmienia się na „Odsłuchane”, gdy w zsynchronizowanej historii SONORY pojawi się co najmniej jeden scrobble z albumu. Jeśli później nie ma już żadnego takiego wpisu, status wraca do „Do odsłuchania”.
 - Status zmieniony ręcznie przez użytkownika (lub jawnie przywrócony z backupu) nie jest nadpisywany przez synchronizację. Oceny, recenzje, notatki i ulubione pozostają nietknięte.
 
@@ -149,6 +150,7 @@ Następnie otwórz [http://localhost:3000](http://localhost:3000).
 pnpm typecheck
 pnpm test:flow
 pnpm test:functional
+pnpm test:analytics
 pnpm build
 ```
 
