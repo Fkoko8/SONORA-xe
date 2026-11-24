@@ -93,6 +93,11 @@ function toNumber(value: unknown): number | null {
 }
 
 
+const FROM = `
+  from public.library_albums l
+  join public.albums a on a.id = l.album_id
+`
+
 function normalizeMetadataKey(value: string | null | undefined) {
   return (value ?? '')
     .normalize('NFKC')
@@ -446,7 +451,6 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
     stats,
     history,
     topArtistsLibrary,
-    genres,
     ratingTrend,
     listenedTrend,
     longestPostponed,
