@@ -1,7 +1,7 @@
 -- Migration 005 — cache Last.fm track durations, not scrobble history.
 --
 -- Statistics now read scrobbles directly from Last.fm. This table stores only
--- metadata returned by Last.fm album.getInfo / track.getInfo so that page
+-- metadata returned by Last.fm album.getInfo so that page
 -- renders do not need to make one API request per unique recording.
 
 create table if not exists public.lastfm_track_durations (
