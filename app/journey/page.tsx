@@ -79,7 +79,7 @@ export default async function JourneyPage() {
               <ol className="mt-4 divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card/40">
                 {rows.map((row) => (
                   <li key={row.id} className="flex items-center gap-4 px-4 py-3">
-                    <Link href={`/library/${row.id}`} className="shrink-0">
+                    <Link href={`/library/${row.id}`} prefetch={false} className="shrink-0">
                       <AlbumCover
                         src={row.coverUrl}
                         alt={row.title}
@@ -90,7 +90,7 @@ export default async function JourneyPage() {
 
                     <div className="min-w-0 flex-1">
                       <Link
-                        href={`/library/${row.id}`}
+                        href={`/library/${row.id}`} prefetch={false}
                         className="block truncate text-sm font-medium hover:underline"
                       >
                         {row.title}
