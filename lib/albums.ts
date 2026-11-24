@@ -398,14 +398,15 @@ export async function addToLibrary(
   username: string,
   albumId: string,
   status: AlbumStatus = 'want_to_listen',
+  statusManuallySet = false,
 ) {
   const row = await asUserOne<Record<string, unknown>>(username, [
     q(
-      `insert into public.library_albums (username, album_id, status)
-       select $1, a.id, $3 from public.albums a where a.id = $2
+      `insert into public.library_albums (username, album_id, status, status_manually_set)
+       select $1, a.id, $3, $4 from public.albums a where a.id = $2
        on conflict (username, album_id) do nothing
        returning album_id`,
-      [username, albumId, status],
+      [username, albumId, status, statusManuallySet],
     ),
   ])
 
@@ -493,6 +494,7 @@ export async function updateAlbum(
 ) {
   const columns: Record<string, unknown> = {
     status: patch.status,
+    status_manually_set: patch.status !== undefined ? true : undefined,
     rating: patch.rating,
     rank_position: patch.rank_position,
     is_favorite: patch.is_favorite,
@@ -947,7 +949,7 @@ export async function bulkUpdateAlbums(
   if (operation.type === 'status') {
     const [rows] = await asUser(username, [
       q(
-        `update public.library_albums set status = $2, updated_at = now()
+        `update public.library_albums set status = $2, status_manually_set = true, updated_at = now()
          where album_id = any($1::uuid[]) and status is distinct from $2
          returning album_id`,
         [valid, operation.status],
