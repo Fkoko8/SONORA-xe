@@ -105,7 +105,7 @@ export const HAS_ALBUM_SCROBBLE = `exists (
 export const CATALOG_SELECT = `
   a.id, a.mbid, a.artist_mbid, a.title, a.artist, a.year, a.category, a.genre,
   a.cover_url, a.release_type, a.track_count, a.duration_ms,
-  l.status, l.rating, l.rank_position, l.is_favorite, l.review, l.notes,
+  l.status, l.status_manually_set, l.rating, l.rank_position, l.is_favorite, l.review, l.notes,
   l.played_count, l.last_played_at, l.created_at, l.updated_at
 `
 
