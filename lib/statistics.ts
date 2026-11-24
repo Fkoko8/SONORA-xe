@@ -457,7 +457,7 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
     ratingDistribution,
     highestRated,
   ] = await Promise.all([
-    getLibraryStats(username),
+    getLibraryStats(username, { includeScrobbles: false }),
     getAllScrobblesFromLastfm(session),
     listArtists(username),
     getRatingTrend(username, 12),
