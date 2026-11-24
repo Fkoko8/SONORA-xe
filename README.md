@@ -74,6 +74,17 @@ Podczas synchronizacji SONORA dopasowuje zapisane scrobble’e do katalogu. Gdy 
 - Jeśli Last.fm nie zna metadanych albumu, SONORA zachowuje nazwę i wykonawcę ze scrobble’a, a brakujące pola pozostawia puste.
 - Każdy album jest współdzielony w katalogu, ale jego status, ocena i notatki pozostają prywatne.
 
+### Automatyczna synchronizacja i statusy
+
+- Na wdrożeniu **Production** Vercel wykonuje `pnpm db:migrate` przed `next build`. Migracje są śledzone i pomijane, jeśli zostały już zastosowane. Build Preview i lokalny build nie wykonują migracji.
+- Vercel Cron uruchamia synchronizację Last.fm co godzinę. Synchronizacja jest przyrostowa i pomija konto, którego ostatnia synchronizacja odbyła się mniej niż 55 minut wcześniej.
+- Scrobble’e są źródłem informacji o odsłuchaniu. Status ustawiony automatycznie zmienia się na „Odsłuchane”, gdy pojawi się scrobble z albumu, a po usunięciu całej historii scrobble’y wraca do „Do odsłuchania”.
+- Status zmieniony ręcznie przez użytkownika (lub jawnie przywrócony z backupu) nie jest nadpisywany przez synchronizację. Oceny, recenzje, notatki i ulubione pozostają nietknięte.
+
+### Konfiguracja wdrożenia Vercel
+
+W ustawieniach projektu → **Environment Variables** dodaj w środowisku **Production** zmienną `CRON_SECRET` z losową wartością, np. wygenerowaną poleceniem `openssl rand -hex 32`. Zmienna `DATABASE_URL` również musi być dostępna dla Production. Vercel dołącza `CRON_SECRET` do żądania harmonogramu jako nagłówek Bearer. Endpoint synchronizacji jest chroniony tym sekretem.
+
 ## Stos technologiczny
 
 - **Next.js 16** — App Router i Server Actions
