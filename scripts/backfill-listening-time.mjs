@@ -342,7 +342,8 @@ for (let index = 0; index < albums.length; index += 1) {
 // Ask Last.fm for per-track duration where album.getInfo did not supply one.
 // Track.getInfo reports milliseconds, while album.getInfo reports seconds.
 const missingTracks = history.tracks.filter((track) => {
-  if (albumLimit && track.album) {
+  if (albumLimit) {
+    if (!track.album) return false
     const albumKey = normalize(track.artist) + '::' + normalize(track.album)
     if (!allowedAlbumKeys.has(albumKey)) return false
   }
