@@ -163,6 +163,7 @@ const importSchema = z.object({
         // Present in our own exports; used to match a catalog album exactly.
         mbid: z.string().max(64).nullable().optional(),
         status: z.enum(ALBUM_STATUSES).optional(),
+        status_manually_set: z.boolean().optional(),
         rating: z.number().min(1).max(10).nullable().optional(),
         rank_position: z.number().int().min(1).nullable().optional(),
         is_favorite: z.boolean().optional(),
@@ -214,6 +215,7 @@ function csvToAlbums(text: string): ImportRow[] {
     'genre',
     'cover_url',
     'status',
+    'status_manually_set',
     'rating',
     'rank_position',
     'is_favorite',
@@ -260,6 +262,9 @@ function csvToAlbums(text: string): ImportRow[] {
       // written from an import file.
       mbid: row.mbid || null,
       status: (row.status as AlbumStatus | undefined) || undefined,
+      status_manually_set: headers.includes('status_manually_set')
+        ? row.status_manually_set === '1' || row.status_manually_set === 'true'
+        : undefined,
       rating: Number.isFinite(rating) ? rating : null,
       rank_position: Number.isFinite(rank) ? rank : null,
       is_favorite: row.is_favorite === '1' || row.is_favorite === 'true',
@@ -359,6 +364,7 @@ export async function importDataAction(
       session.name,
       match.id,
       album.status ?? 'want_to_listen',
+      album.status_manually_set ?? (album.status !== undefined),
     ).catch(() => null)
 
     if (!membership) {

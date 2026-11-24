@@ -47,6 +47,7 @@ export type Album = {
   track_count: number | null
   duration_ms: number | null
   status: AlbumStatus
+  status_manually_set: boolean
   rating: number | null
   rank_position: number | null
   is_favorite: boolean
@@ -75,7 +76,7 @@ export type AlbumTrack = {
 const SELECT = `
   a.id, a.mbid, a.artist_mbid, a.title, a.artist, a.year, a.category, a.genre,
   a.cover_url, a.release_type, a.track_count, a.duration_ms,
-  l.status, l.rating, l.rank_position, l.is_favorite, l.review, l.notes,
+  l.status, l.status_manually_set, l.rating, l.rank_position, l.is_favorite, l.review, l.notes,
   l.played_count, l.last_played_at, l.created_at, l.updated_at
 `
 
@@ -104,7 +105,7 @@ export const HAS_ALBUM_SCROBBLE = `exists (
 export const CATALOG_SELECT = `
   a.id, a.mbid, a.artist_mbid, a.title, a.artist, a.year, a.category, a.genre,
   a.cover_url, a.release_type, a.track_count, a.duration_ms,
-  l.status, l.rating, l.rank_position, l.is_favorite, l.review, l.notes,
+  l.status, l.status_manually_set, l.rating, l.rank_position, l.is_favorite, l.review, l.notes,
   l.played_count, l.last_played_at, l.created_at, l.updated_at
 `
 
@@ -146,6 +147,7 @@ export function mapAlbumRow(row: Record<string, unknown>): Album {
     // user does not own) has no status at all. Falling back to the column
     // default keeps the type honest instead of rendering `undefined`.
     status: (row.status as AlbumStatus | null | undefined) ?? 'want_to_listen',
+    status_manually_set: Boolean(row.status_manually_set),
     rating: toNumber(row.rating),
     rank_position: toNumber(row.rank_position),
     is_favorite: Boolean(row.is_favorite),
@@ -398,14 +400,15 @@ export async function addToLibrary(
   username: string,
   albumId: string,
   status: AlbumStatus = 'want_to_listen',
+  statusManuallySet = false,
 ) {
   const row = await asUserOne<Record<string, unknown>>(username, [
     q(
-      `insert into public.library_albums (username, album_id, status)
-       select $1, a.id, $3 from public.albums a where a.id = $2
+      `insert into public.library_albums (username, album_id, status, status_manually_set)
+       select $1, a.id, $3, $4 from public.albums a where a.id = $2
        on conflict (username, album_id) do nothing
        returning album_id`,
-      [username, albumId, status],
+      [username, albumId, status, statusManuallySet],
     ),
   ])
 
@@ -493,6 +496,7 @@ export async function updateAlbum(
 ) {
   const columns: Record<string, unknown> = {
     status: patch.status,
+    status_manually_set: patch.status !== undefined ? true : undefined,
     rating: patch.rating,
     rank_position: patch.rank_position,
     is_favorite: patch.is_favorite,
@@ -947,8 +951,9 @@ export async function bulkUpdateAlbums(
   if (operation.type === 'status') {
     const [rows] = await asUser(username, [
       q(
-        `update public.library_albums set status = $2, updated_at = now()
-         where album_id = any($1::uuid[]) and status is distinct from $2
+        `update public.library_albums set status = $2, status_manually_set = true, updated_at = now()
+         where album_id = any($1::uuid[])
+           and (status is distinct from $2 or not status_manually_set)
          returning album_id`,
         [valid, operation.status],
       ),

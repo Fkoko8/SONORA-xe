@@ -108,7 +108,7 @@ export function AppNav({ username }: { username?: string }) {
             {GROUPS.map((group) => {
               const active = group.links.some((link) => isActive(pathname, link.href))
               return (
-                <details key={group.label} className="group relative">
+                <details key={group.label} name="desktop-nav-group" className="group relative">
                   <summary className={cn(linkClass(active), 'list-none cursor-pointer [&::-webkit-details-marker]:hidden')}>
                     <group.icon aria-hidden="true" className="size-4" />
                     {group.label}
