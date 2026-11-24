@@ -2,8 +2,8 @@ import Link from 'next/link'
 import { Activity, BarChart3, Clock, Music4, Star, TrendingUp, Users } from 'lucide-react'
 
 import {
-  ActivityChart,
   GenreChart,
+  ListeningRangeChart,
   RatingDistributionChart,
   RatingTrendChart,
   RatingVsPlaysChart,
@@ -91,8 +91,8 @@ export default async function StatisticsPage() {
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             Wszystkie liczby pochodzą z Twojej biblioteki i zsynchronizowanych scrobble&apos;i.
-            Czas słuchania jest szacowany — Last.fm nie udostępnia długości pojedynczych
-            odsłuchów, więc mnożymy znany czas trwania albumu przez liczbę odsłuchów.
+            Czas słuchania to suma długości utworów ze scrobble&apos;i, dla których mamy
+            czas trwania w katalogu; nie doliczamy całego albumu do każdego scrobble&apos;a.
           </p>
         </header>
 
@@ -118,8 +118,8 @@ export default async function StatisticsPage() {
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {estimated
-                ? `szacunek z ${listeningTime.coveredScrobbles} albumów`
-                : 'za mało danych o czasie trwania'}
+                ? `szacunek z ${formatNumber(listeningTime.coveredScrobbles)} scrobble'i`
+                : 'brak czasu trwania utworów'}
             </p>
           </div>
 
@@ -153,28 +153,10 @@ export default async function StatisticsPage() {
         <div className="mt-8 grid gap-6 lg:grid-cols-2">
           <Panel
             title="Aktywność słuchania"
-            subtitle="Scrobble'e w ostatnich 12 miesiącach"
+            subtitle="Scrobble'e według wybranego okresu"
             icon={Activity}
           >
-            <ActivityChart data={activity} />
-          </Panel>
-
-          <Panel title="Aktywność dzienna" subtitle="Ostatnie 30 dni, dzień po dniu" icon={Activity}>
-            <TrendBarChart
-              data={dailyActivity.map((entry) => ({ label: entry.day, value: entry.scrobbles }))}
-              dataKey="value"
-              name="Scrobble'e"
-              emptyMessage="Brak scrobble'i w ostatnich 30 dniach."
-            />
-          </Panel>
-
-          <Panel title="Aktywność roczna" subtitle="Scrobble'e według roku" icon={BarChart3}>
-            <TrendBarChart
-              data={yearlyActivity.map((entry) => ({ label: entry.year, value: entry.scrobbles }))}
-              dataKey="value"
-              name="Scrobble'e"
-              emptyMessage="Brak scrobble'i — zsynchronizuj Last.fm."
-            />
+            <ListeningRangeChart daily={dailyActivity} monthly={activity} yearly={yearlyActivity} />
           </Panel>
 
           <Panel

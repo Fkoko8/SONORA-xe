@@ -125,10 +125,13 @@ async function getGenres(username: string): Promise<GenreSlice[]> {
 async function getListeningTime(username: string): Promise<ListeningTimeEstimate> {
   const [rows] = await asUser(username, [
     q(
-      `select coalesce(sum(a.duration_ms * l.played_count), 0)::bigint as total_ms,
-              count(*) filter (where a.duration_ms is not null and l.played_count > 0)::int as covered
-       ${FROM}`,
-      [],
+      `select coalesce(sum(t.duration_ms), 0)::bigint as total_ms,
+              count(*) filter (where t.duration_ms is not null)::int as covered
+       from public.scrobbles s
+       join public.album_tracks t
+         on t.album_id = s.album_id and lower(trim(t.title)) = lower(trim(s.track))
+       where s.username = $1`,
+      [username],
     ),
   ])
   const row = (rows as Record<string, unknown>[])[0] ?? {}
@@ -250,5 +253,4 @@ export async function getStatistics(username: string): Promise<StatisticsBundle>
     ratingVsPlays,
   }
 }
-
 

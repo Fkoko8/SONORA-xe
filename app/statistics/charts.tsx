@@ -13,6 +13,7 @@ import {
   YAxis,
   ZAxis,
 } from 'recharts'
+import { useState } from 'react'
 
 const ACCENT = 'var(--chart-1)'
 const BLUE = 'var(--chart-2)'
@@ -27,6 +28,64 @@ const tooltipStyle = {
   borderRadius: '0.75rem',
   fontSize: '0.75rem',
   color: 'var(--popover-foreground)',
+}
+
+type ChartRange = 'week' | 'month' | 'year' | 'max'
+
+const RANGE_LABELS: Array<{ value: ChartRange; label: string }> = [
+  { value: 'week', label: 'Tydzień' },
+  { value: 'month', label: 'Miesiąc' },
+  { value: 'year', label: 'Rok' },
+  { value: 'max', label: 'Max' },
+]
+
+/** Activity chart with real date buckets at each requested time scale. */
+export function ListeningRangeChart({
+  daily,
+  monthly,
+  yearly,
+}: {
+  daily: Array<{ day: string; scrobbles: number }>
+  monthly: Array<{ month: string; scrobbles: number }>
+  yearly: Array<{ year: string; scrobbles: number }>
+}) {
+  const [range, setRange] = useState<ChartRange>('year')
+  const chartData =
+    range === 'week' || range === 'month'
+      ? daily
+          .slice(range === 'week' ? -7 : -30)
+          .map(({ day, scrobbles }) => ({ label: day, value: scrobbles }))
+      : range === 'year'
+        ? monthly.map(({ month, scrobbles }) => ({ label: month, value: scrobbles }))
+        : yearly.map(({ year, scrobbles }) => ({ label: year, value: scrobbles }))
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label="Zakres aktywności">
+        {RANGE_LABELS.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={range === value}
+            onClick={() => setRange(value)}
+            className={`rounded-md px-3 py-1.5 text-xs transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              range === value
+                ? 'bg-primary text-primary-foreground'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <TrendBarChart
+        data={chartData}
+        dataKey="value"
+        name="Scrobble'e"
+        emptyMessage="Brak scrobble'i w wybranym okresie."
+      />
+    </div>
+  )
 }
 
 export function ActivityChart({
