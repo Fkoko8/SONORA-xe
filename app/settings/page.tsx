@@ -65,7 +65,7 @@ export default async function SettingsPage() {
             Ustawienia
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Konto, synchronizacja, katalog SONORA i preferencje.
+            Konto, ręczna i automatyczna synchronizacja, katalog SONORA i preferencje.
           </p>
         </header>
 
