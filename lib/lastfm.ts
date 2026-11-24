@@ -170,8 +170,8 @@ export async function lastfmRequest<T>(
           throw new LastfmError(`Last.fm zwrócił odpowiedź inną niż JSON (${response.status}).`)
         }
 
-        if (payload.error === 8 && attempt < 2) {
-          lastError = new LastfmError('Last.fm ograniczył liczbę zapytań — ponawiam.')
+        if ([8, 11, 16, 29].includes(Number(payload.error)) && attempt < 2) {
+          lastError = new LastfmError('Last.fm chwilowo ograniczył lub odrzucił zapytanie — ponawiam.')
           continue
         }
 
@@ -256,7 +256,7 @@ export type LfTrack = {
 
 export type RecentTracks = {
   recenttracks: {
-    track: LfTrack[]
+    track: LfTrack[] | LfTrack
     '@attr': {
       user: string
       total: string
@@ -507,13 +507,16 @@ export async function getAllScrobblesFromLastfm(
     }
   }
 
-  appendPage(firstPage.track ?? [])
+  const asTrackArray = (value: LfTrack[] | LfTrack | undefined) =>
+    !value ? [] : Array.isArray(value) ? value : [value]
+
+  appendPage(asTrackArray(firstPage.track))
 
   for (let page = 2; page <= pagesToFetch; page += 1) {
     // Keep page requests gentle on Last.fm's public API.
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await new Promise((resolve) => setTimeout(resolve, 300))
     const result = await getRecentTracks(session, RECENT_TRACKS_PAGE_SIZE, page)
-    appendPage(result.track ?? [])
+    appendPage(asTrackArray(result.track))
   }
 
   return {
