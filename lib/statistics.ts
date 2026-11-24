@@ -2,7 +2,6 @@ import { asUser, q } from '@/lib/db'
 import {
   getRatingDistribution,
   getLibraryStats,
-  listAlbums,
   listArtists,
 } from '@/lib/albums'
 import {
