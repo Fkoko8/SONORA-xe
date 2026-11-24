@@ -1,4 +1,5 @@
 import { asUser, asUserOne, q } from '@/lib/db'
+import { buildListeningAnalytics, type ListeningAnalytics } from '@/lib/listening-analytics'
 import {
   getRatingDistribution,
   getLibraryStats,
@@ -57,6 +58,7 @@ export type MostPlayedAlbum = {
 export type StatisticsBundle = {
   stats: Awaited<ReturnType<typeof getLibraryStats>>
   listeningTime: ListeningTimeEstimate
+  analytics: ListeningAnalytics
   topArtistsLibrary: Array<{ artist: string; albums: number; plays: number; avgRating: number | null }>
   topArtistsScrobbled: Array<{ artist: string; scrobbles: number }>
   topAlbums: MostPlayedAlbum[]
@@ -571,6 +573,7 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
   // consulted only for duration metadata, genres, ratings and artwork.
   stats.totalScrobbles = history.totalScrobbles
   const listeningTime = await getListeningTime(username, history)
+  const analytics = buildListeningAnalytics(history.scrobbles)
   const activityData = getActivityFromHistory(history.scrobbles)
   const topArtistsScrobbled = getTopScrobbledArtistsFromHistory(history.scrobbles, 10)
   const topTracks = getTopScrobbledTracksFromHistory(history.scrobbles, 10)
@@ -600,6 +603,7 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
   return {
     stats,
     listeningTime,
+    analytics,
     topArtistsLibrary,
     topArtistsScrobbled,
     topAlbums,

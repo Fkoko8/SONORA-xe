@@ -2,7 +2,9 @@ import Link from 'next/link'
 import { Activity, BarChart3, Clock, Music4, Star, TrendingUp, Users } from 'lucide-react'
 
 import {
+  ActivityHeatmap,
   GenreChart,
+  ListeningPatternChart,
   ListeningRangeChart,
   RatingDistributionChart,
   RatingTrendChart,
@@ -19,6 +21,14 @@ export const maxDuration = 60
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat('pl-PL').format(value)
+}
+
+function formatDuration(ms: number) {
+  if (ms < 60_000) return 'mniej niż minuta'
+  if (ms < 3_600_000) return `${Math.round(ms / 60_000)} min`
+  const hours = ms / 3_600_000
+  if (hours < 24) return `${hours.toFixed(1)} godz.`
+  return `${(hours / 24).toFixed(1)} dni`
 }
 
 function formatHours(ms: number) {
@@ -77,7 +87,7 @@ export default async function StatisticsPage() {
     )
   }
 
-  const { stats, listeningTime, topArtistsLibrary, topArtistsScrobbled, topAlbums, topTracks, genres, activity, dailyActivity, yearlyActivity, ratingTrend, listenedTrend, mostReturned, longestPostponed, ratingDistribution, highestRated, ratingVsPlays } = data
+  const { stats, listeningTime, analytics, topArtistsLibrary, topArtistsScrobbled, topAlbums, topTracks, genres, activity, dailyActivity, yearlyActivity, ratingTrend, listenedTrend, mostReturned, longestPostponed, ratingDistribution, highestRated, ratingVsPlays } = data
 
   const estimated = listeningTime.basedOn === 'lastfm-track-metadata'
 
@@ -209,6 +219,90 @@ export default async function StatisticsPage() {
             <GenreChart data={genres} />
           </Panel>
         </div>
+
+        <section className="mt-8 grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+          <Panel
+            title="Kalendarz słuchania"
+            subtitle="Każdy kwadrat to jeden dzień; intensywność odpowiada liczbie scrobble'i"
+            icon={Activity}
+          >
+            <ActivityHeatmap days={analytics.heatmap} maxCount={analytics.heatmapMax} />
+            <p className="mt-3 text-xs text-muted-foreground">
+              Ostatnie 365 dni · {formatNumber(analytics.activeDays)} aktywnych dni w całej historii
+            </p>
+          </Panel>
+
+          <Panel
+            title="Rytm słuchania"
+            subtitle="Rozkład scrobble'i według lokalnego czasu w Polsce"
+            icon={Clock}
+          >
+            <ListeningPatternChart
+              hours={analytics.hourlyDistribution}
+              weekdays={analytics.weekdayDistribution}
+            />
+            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border/70 pt-4">
+              <div>
+                <p className="text-xs text-muted-foreground">Najaktywniejsza godzina</p>
+                <p className="mt-1 font-display text-xl font-semibold">
+                  {analytics.mostActiveHour === null
+                    ? '—'
+                    : `${String(analytics.mostActiveHour).padStart(2, '0')}:00`}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Najaktywniejszy dzień</p>
+                <p className="mt-1 font-display text-xl font-semibold">
+                  {analytics.mostActiveWeekday ?? '—'}
+                </p>
+              </div>
+            </div>
+          </Panel>
+        </section>
+
+        <section className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
+            <p className="text-xs tracking-[0.12em] text-muted-foreground uppercase">Najdłuższa seria</p>
+            <p className="font-display mt-2 text-2xl font-semibold">{analytics.longestStreak.days} dni</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {analytics.longestStreak.start && analytics.longestStreak.end
+                ? `${analytics.longestStreak.start} — ${analytics.longestStreak.end}`
+                : 'Brak danych'}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
+            <p className="text-xs tracking-[0.12em] text-muted-foreground uppercase">Aktualna seria</p>
+            <p className="font-display mt-2 text-2xl font-semibold">{analytics.currentStreak.days} dni</p>
+            <p className="mt-1 text-xs text-muted-foreground">Kolejne dni z co najmniej jednym scrobblem</p>
+          </div>
+          <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
+            <p className="text-xs tracking-[0.12em] text-muted-foreground uppercase">Sesje słuchania</p>
+            <p className="font-display mt-2 text-2xl font-semibold">{formatNumber(analytics.sessions.count)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Najdłuższa: {analytics.sessions.longestScrobbles} scrobble’i · {formatDuration(analytics.sessions.longestDurationMs)} między pierwszym i ostatnim wpisem</p>
+          </div>
+          <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
+            <p className="text-xs tracking-[0.12em] text-muted-foreground uppercase">Średnia aktywnego dnia</p>
+            <p className="font-display mt-2 text-2xl font-semibold">
+              {analytics.averageScrobblesPerActiveDay.toLocaleString('pl-PL')}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">Scrobble'e na dzień, w którym słuchano muzyki</p>
+          </div>
+        </section>
+
+        <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
+            <p className="text-xs tracking-[0.12em] text-muted-foreground uppercase">Unikalni wykonawcy</p>
+            <p className="font-display mt-2 text-2xl font-semibold">{formatNumber(analytics.uniqueArtists)}</p>
+          </div>
+          <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
+            <p className="text-xs tracking-[0.12em] text-muted-foreground uppercase">Unikalne albumy</p>
+            <p className="font-display mt-2 text-2xl font-semibold">{formatNumber(analytics.uniqueAlbums)}</p>
+          </div>
+          <div className="rounded-2xl border border-border/70 bg-card/50 p-4">
+            <p className="text-xs tracking-[0.12em] text-muted-foreground uppercase">Unikalne utwory</p>
+            <p className="font-display mt-2 text-2xl font-semibold">{formatNumber(analytics.uniqueTracks)}</p>
+          </div>
+        </section>
 
         <div className="mt-8 grid gap-6 lg:grid-cols-2">
           <Panel title="Najwyżej oceniane albumy" icon={Star}>
