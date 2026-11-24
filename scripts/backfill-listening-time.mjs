@@ -103,10 +103,11 @@ async function fetchTracklist(releaseGroupMbid) {
   const tracks = []
   for (const medium of release.media) {
     for (const track of medium.tracks ?? []) {
-      const position = Number(track.position ?? track.number ?? tracks.length + 1)
+      // MusicBrainz positions restart on every disc; flatten to one
+      // sequential list because SONORA stores a single album tracklist.
       const rawDuration = Number(track.length)
       tracks.push({
-        position: Number.isFinite(position) && position > 0 ? position : tracks.length + 1,
+        position: tracks.length + 1,
         title: String(track.title ?? 'Utwór bez tytułu'),
         durationMs:
           Number.isFinite(rawDuration) && rawDuration > 0 ? Math.round(rawDuration) : null,
