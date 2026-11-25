@@ -151,9 +151,9 @@ export default async function StatisticsPage() {
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {estimated
-                ? `${formatNumber(listeningTime.coveredScrobbles)} / ${formatNumber(listeningTime.fetchedScrobbles)} pobranych scrobble'i · ${listeningTime.coveragePercent.toLocaleString('pl-PL')}% pokrycia`
+                ? `${formatNumber(listeningTime.coveredScrobbles)} / ${formatNumber(listeningTime.fetchedScrobbles)} scrobble'i z rozpoznaną długością · ${listeningTime.coveragePercent.toLocaleString('pl-PL')}% pokrycia`
                 : listeningTime.totalScrobbles > 0
-                  ? `0 / ${formatNumber(listeningTime.fetchedScrobbles)} pobranych scrobble'i z dopasowaną długością`
+                  ? `0 / ${formatNumber(listeningTime.fetchedScrobbles)} scrobble'i z rozpoznaną długością`
                   : 'brak scrobble’i w Last.fm'}
               {!listeningTime.durationMetadataAvailable
                 ? ' · brak tabeli metadanych długości — uruchom pnpm db:migrate'
