@@ -420,3 +420,38 @@ export async function searchAction(
     return { error: messageFor(error) }
   }
 }
+
+
+/**
+ * Lightweight visit-triggered sync. It runs throughout the authenticated app,
+ * but only contacts Last.fm once per 55 minutes for each account.
+ */
+export async function autoSyncOnVisitAction(): Promise<void> {
+  const session = await requireSession()
+  const state = await getSyncState(session.name)
+  const lastSyncedAt = state.lastSyncedAt ? Date.parse(state.lastSyncedAt) : Number.NaN
+
+  if (Number.isFinite(lastSyncedAt) && Date.now() - lastSyncedAt < 55 * 60 * 1000) {
+    return
+  }
+
+  try {
+    const user = await getUserInfo(session).catch(() => null)
+    await syncScrobbles(session, Number(user?.playcount ?? 0) || undefined)
+
+    try {
+      await importScrobbledAlbums(session.name, session, { limit: 3 })
+    } catch (error) {
+      console.error('[lastfm-auto-sync] Album import failed.', error)
+    }
+
+    for (const path of [
+      '/dashboard', '/statistics', '/library', '/played', '/unplayed',
+      '/roulette', '/journey', '/settings',
+    ]) revalidatePath(path)
+  } catch (error) {
+    const message = messageFor(error)
+    await recordSyncError(session.name, message).catch(() => {})
+    console.error('[lastfm-auto-sync] Visit-triggered sync failed.', error)
+  }
+}
