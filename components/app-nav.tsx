@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
@@ -21,7 +22,8 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
-import { autoSyncOnVisitAction } from '@/app/actions'\nimport { cn } from '@/lib/utils'
+import { autoSyncOnVisitAction } from '@/app/actions'
+import { cn } from '@/lib/utils'
 
 type NavLink = { href: string; label: string; icon: LucideIcon }
 type NavGroup = { label: string; icon: LucideIcon; links: NavLink[] }
@@ -88,6 +90,12 @@ function linkClass(active: boolean) {
 
 export function AppNav({ username }: { username?: string }) {
   const pathname = usePathname()
+
+  useEffect(() => {
+    void autoSyncOnVisitAction().catch((error) => {
+      console.error('[lastfm-auto-sync] Could not start visit sync.', error)
+    })
+  }, [pathname])
 
   return (
     <>
