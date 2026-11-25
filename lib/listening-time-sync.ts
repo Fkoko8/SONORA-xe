@@ -23,7 +23,7 @@ function key(artist: string, album: string | null, track: string) {
  */
 export async function syncMissingListeningDurations(
   session: LastfmSession,
-  limit = 40,
+  limit = 30,
 ): Promise<{ checked: number; saved: number; remaining: number }> {
   const username = session.name
   const cache = await asUserOne<Record<string, unknown>>(username, [
@@ -70,11 +70,11 @@ export async function syncMissingListeningDurations(
   ])
   const now = Date.now()
   const retryAfterMs = 7 * 24 * 60 * 60 * 1000
-  const known = new Map((knownRows as Record<string, unknown>[]).map((row) => {
+  const known = new Map<string, { hasDuration: boolean; checkedAt: number }>((knownRows as Record<string, unknown>[]).map((row) => {
     const id = `${String(row.artist_key ?? '')}::${String(row.album_key ?? '')}::${String(row.track_key ?? '')}`
     const duration = Number(row.duration_ms ?? 0)
     const checkedAt = new Date(String(row.checked_at ?? '')).getTime()
-    return [id, { hasDuration: Number.isFinite(duration) && duration > 0, checkedAt }]
+    return [id, { hasDuration: Number.isFinite(duration) && duration > 0, checkedAt }] as const
   }))
 
   const candidates = [...counts.values()]
@@ -87,7 +87,7 @@ export async function syncMissingListeningDurations(
       return !Number.isFinite(cached.checkedAt) || now - cached.checkedAt >= retryAfterMs
     })
     .sort((a, b) => b.plays - a.plays || a.artist.localeCompare(b.artist))
-  const batch = candidates.slice(0, Math.max(1, Math.min(limit, 40)))
+  const batch = candidates.slice(0, Math.max(1, Math.min(limit, 30)))
   const rows: Array<{
     artist_key: string
     album_key: string
