@@ -52,8 +52,8 @@ export function ListeningTimeSyncOnEntry() {
           if (cancelled) return
           setStatus(
             remaining > 0
-              ? \`Rozpoznano długości dla ${resolvedUniqueTracks} / ${totalUniqueTracks} unikalnych utworów. Pozostało bez długości: ${remaining}.\`
-              : \`Gotowe: rozpoznano długości dla ${resolvedUniqueTracks} / ${totalUniqueTracks} unikalnych utworów.\`,
+              ? `Rozpoznano długości dla ${resolvedUniqueTracks} / ${totalUniqueTracks} unikalnych utworów. Pozostało bez długości: ${remaining}.`
+              : `Gotowe: rozpoznano długości dla ${resolvedUniqueTracks} / ${totalUniqueTracks} unikalnych utworów.`,
           )
 
           if (remaining === 0 || (result.checked ?? 0) === 0 || retryable === 0) break
@@ -63,8 +63,8 @@ export function ListeningTimeSyncOnEntry() {
         if (remaining !== 0 && remaining !== null) {
           setStatus(
             retryable > 0
-              ? \`Uzupełnianie trwa dalej. Rozpoznano ${resolvedUniqueTracks} / ${totalUniqueTracks} utworów; następne partie wykona automatycznie serwer.\`
-              : \`Pozostało ${remaining} utworów bez dostępnej długości z Last.fm. SONORA ponowi próbę później.\`,
+              ? `Uzupełnianie trwa dalej. Rozpoznano ${resolvedUniqueTracks} / ${totalUniqueTracks} utworów; następne partie wykona automatycznie serwer.`
+              : `Pozostało ${remaining} utworów bez dostępnej długości z Last.fm. SONORA ponowi próbę później.`,
           )
         }
         if (saved > 0) router.refresh()
