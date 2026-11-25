@@ -92,10 +92,11 @@ export function AppNav({ username }: { username?: string }) {
   const pathname = usePathname()
 
   useEffect(() => {
+    if (!username) return
     void autoSyncOnVisitAction().catch((error) => {
       console.error('[lastfm-auto-sync] Could not start visit sync.', error)
     })
-  }, [pathname])
+  }, [pathname, username])
 
   return (
     <>
