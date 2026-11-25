@@ -9,7 +9,7 @@ type DurationTrack = {
 }
 
 function normalize(value: string | null | undefined) {
-  return (value ?? '').normalize('NFKC').toLocaleLowerCase('en-US').replace(/\\s+/g, ' ').trim()
+  return (value ?? '').normalize('NFKC').toLocaleLowerCase('en-US').replace(/\s+/g, ' ').trim()
 }
 
 function key(artist: string, album: string | null, track: string) {
