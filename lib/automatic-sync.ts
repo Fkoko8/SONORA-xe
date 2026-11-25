@@ -84,8 +84,16 @@ export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
         !Number.isFinite(lastSyncedAt) || Date.now() - lastSyncedAt >= SYNC_INTERVAL_MS
 
       if (shouldSyncScrobbles) {
-        const sync = await syncScrobbles(session)
-        report.scrobblesAdded += sync.inserted
+        try {
+          const sync = await syncScrobbles(session)
+          report.scrobblesAdded += sync.inserted
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : 'Nieznany błąd synchronizacji scrobble\'i.'
+          console.error('[lastfm-cron] Scrobble sync failed.', error)
+          await recordSyncError(link.lastfmUsername, message).catch(() => {})
+          report.failed += 1
+        }
 
         try {
           const imported = await importScrobbledAlbums(link.lastfmUsername, session, {
@@ -106,10 +114,18 @@ export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
       // Duration metadata backfill is independent of the scrobble-sync
       // interval. Every scheduled run advances this resumable queue even when
       // the recent listening history itself is already up to date.
-      const durationSync = await syncMissingListeningDurations(session, 20)
-      report.durationTracksChecked += durationSync.checked
-      report.durationTracksSaved += durationSync.saved
-      report.durationTracksRemaining += durationSync.remaining
+      try {
+        const durationSync = await syncMissingListeningDurations(session, 20)
+        report.durationTracksChecked += durationSync.checked
+        report.durationTracksSaved += durationSync.saved
+        report.durationTracksRemaining += durationSync.remaining
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'Nieznany błąd uzupełniania długości utworów.'
+        console.error('[lastfm-cron] Listening-time metadata backfill failed.', error)
+        await recordSyncError(link.lastfmUsername, 'Czas słuchania: ' + message).catch(() => {})
+        report.failed += 1
+      }
       report.processed += 1
     } catch (error) {
       const message =
