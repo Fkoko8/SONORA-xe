@@ -70,7 +70,6 @@ export async function collectRecentScrobbleBatch(
       break
     }
 
-    let timestampedOnPage = 0
     let foundKnownOnPage = false
 
     for (const track of tracks) {
@@ -78,7 +77,6 @@ export async function collectRecentScrobbleBatch(
       const uts = Number(track.date.uts)
       if (!Number.isSafeInteger(uts) || uts <= 0) continue
 
-      timestampedOnPage += 1
       fetched += 1
 
       if (options.knownAfterUts !== undefined && uts <= options.knownAfterUts) {
@@ -105,7 +103,9 @@ export async function collectRecentScrobbleBatch(
       reachedKnownPoint = true
       break
     }
-    if (timestampedOnPage < pageSize) {
+    // Count raw API items, not timestamped scrobbles: Last.fm may append a
+    // now-playing item to the first page, and that must not imply exhaustion.
+    if (tracks.length < pageSize) {
       exhausted = true
       break
     }
