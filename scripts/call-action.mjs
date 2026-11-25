@@ -3,7 +3,7 @@
  * browser React runtime produces (React's own encodeReply + Next-Action
  * header), so server actions can be exercised without a browser.
  *
- *   COOKIE="scrobble_session=$(node scripts/dev-session.mjs Fkoko)" \
+ *   COOKIE="sonora_account=$(node scripts/dev-session.mjs SONORA_LOGIN)" \
  *     node scripts/call-action.mjs <actionId> <path> '<jsonFields>' [--no-prev]
  *
  * Action IDs come from .next/dev/server/server-reference-manifest.json
@@ -20,12 +20,12 @@ const { encodeReply } = require(
 const [actionId, path, jsonFields = '{}', ...flags] = process.argv.slice(2)
 if (!actionId || !path) {
   console.error(
-    "Usage: COOKIE='scrobble_session=...' node scripts/call-action.mjs <actionId> <path> '<jsonFields>' [--no-prev]",
+    "Usage: COOKIE='sonora_account=...' node scripts/call-action.mjs <actionId> <path> '<jsonFields>' [--no-prev]",
   )
   process.exit(1)
 }
 if (!process.env.COOKIE) {
-  console.error('COOKIE is not set. Generate one with scripts/dev-session.mjs.')
+  console.error('COOKIE is not set. Generate one with scripts/dev-session.mjs <sonora-login>.')
   process.exit(1)
 }
 
