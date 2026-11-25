@@ -1,8 +1,8 @@
 import { getLastfmLink, linkToSession, type LastfmLink } from '@/lib/accounts'
 import { importScrobbledAlbums } from '@/lib/album-match'
 import { sql } from '@/lib/db'
-import { getSyncState, recordSyncError, syncScrobbles } from '@/lib/scrobbles'
 import { syncMissingListeningDurations } from '@/lib/listening-time-sync'
+import { getSyncState, recordSyncError, syncScrobbles } from '@/lib/scrobbles'
 
 const SYNC_INTERVAL_MS = 55 * 60 * 1000
 const EXECUTION_BUDGET_MS = 50 * 1000
@@ -24,9 +24,10 @@ export type AutomaticSyncReport = {
 }
 
 /**
- * Runs the same incremental sync used by the dashboard for every connected
- * Last.fm account. Only account IDs are read with the owner connection; each
- * encrypted session is then resolved through that account's normal RLS path.
+ * Runs incremental scrobble sync and one bounded duration-metadata batch for
+ * every linked account. Duration backfill is independent of the 55-minute
+ * scrobble sync interval, so it continues on scheduled invocations even when
+ * no new plays have arrived or the user never opens Statistics.
  */
 export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
   const startedAt = Date.now()
@@ -70,62 +71,50 @@ export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
       continue
     }
 
-    // A revoked, unreadable or disconnected link is not a failed sync.
     if (!link) {
       report.skipped += 1
       continue
     }
 
+    const session = linkToSession(link)
+
+    // This job must run before the recent-scrobble early return: duration
+    // metadata is a one-time historical backfill, not an hourly sync task.
     try {
-      const session = linkToSession(link)
+      const duration = await syncMissingListeningDurations(session, 30)
+      report.durationTracksChecked += duration.checked
+      report.durationTracksSaved += duration.saved
+      report.durationTracksRemaining += duration.remaining
+    } catch (error) {
+      console.error('[lastfm-cron] Listening-time metadata backfill failed.', error)
+      report.failed += 1
+    }
+
+    try {
       const state = await getSyncState(link.lastfmUsername)
       const lastSyncedAt = state.lastSyncedAt ? Date.parse(state.lastSyncedAt) : Number.NaN
-      const shouldSyncScrobbles =
-        !Number.isFinite(lastSyncedAt) || Date.now() - lastSyncedAt >= SYNC_INTERVAL_MS
-
-      if (shouldSyncScrobbles) {
-        try {
-          const sync = await syncScrobbles(session)
-          report.scrobblesAdded += sync.inserted
-        } catch (error) {
-          const message =
-            error instanceof Error ? error.message : 'Nieznany błąd synchronizacji scrobble\'i.'
-          console.error('[lastfm-cron] Scrobble sync failed.', error)
-          await recordSyncError(link.lastfmUsername, message).catch(() => {})
-          report.failed += 1
-        }
-
-        try {
-          const imported = await importScrobbledAlbums(link.lastfmUsername, session, {
-            limit: 3,
-          })
-          report.albumsImported += imported.libraryAdded
-        } catch (error) {
-          const message =
-            error instanceof Error ? error.message : 'Nieznany błąd importu albumów.'
-          console.error('[lastfm-cron] Album import failed.', error)
-          await recordSyncError(link.lastfmUsername, 'Import albumów: ' + message).catch(() => {})
-          report.failed += 1
-        }
-      } else {
+      if (Number.isFinite(lastSyncedAt) && Date.now() - lastSyncedAt < SYNC_INTERVAL_MS) {
         report.skipped += 1
+        report.processed += 1
+        continue
       }
 
-      // Duration metadata backfill is independent of the scrobble-sync
-      // interval. Every scheduled run advances this resumable queue even when
-      // the recent listening history itself is already up to date.
+      const sync = await syncScrobbles(session)
+      report.scrobblesAdded += sync.inserted
+
       try {
-        const durationSync = await syncMissingListeningDurations(session, 20)
-        report.durationTracksChecked += durationSync.checked
-        report.durationTracksSaved += durationSync.saved
-        report.durationTracksRemaining += durationSync.remaining
+        const imported = await importScrobbledAlbums(link.lastfmUsername, session, {
+          limit: 3,
+        })
+        report.albumsImported += imported.libraryAdded
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : 'Nieznany błąd uzupełniania długości utworów.'
-        console.error('[lastfm-cron] Listening-time metadata backfill failed.', error)
-        await recordSyncError(link.lastfmUsername, 'Czas słuchania: ' + message).catch(() => {})
+          error instanceof Error ? error.message : 'Nieznany błąd importu albumów.'
+        console.error('[lastfm-cron] Album import failed.', error)
+        await recordSyncError(link.lastfmUsername, 'Import albumów: ' + message).catch(() => {})
         report.failed += 1
       }
+
       report.processed += 1
     } catch (error) {
       const message =
