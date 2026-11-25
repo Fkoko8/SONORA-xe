@@ -8,14 +8,17 @@ type SyncResult = {
   checked?: number
   saved?: number
   remaining?: number
+  retryable?: number
+  totalUniqueTracks?: number
+  resolvedUniqueTracks?: number
   error?: string
 }
 
-/** Completes the duration backfill in resumable batches while Statistics stays open. */
+/** Keeps a foreground fallback while the server cron performs the durable backfill. */
 export function ListeningTimeSyncOnEntry() {
   const router = useRouter()
   const started = useRef(false)
-  const [status, setStatus] = useState('Przygotowywanie uzupełniania czasu słuchania…')
+  const [status, setStatus] = useState('Sprawdzanie długości utworów…')
 
   useEffect(() => {
     if (started.current) return
@@ -26,6 +29,9 @@ export function ListeningTimeSyncOnEntry() {
       let checked = 0
       let saved = 0
       let remaining: number | null = null
+      let retryable = 0
+      let totalUniqueTracks = 0
+      let resolvedUniqueTracks = 0
       const maxBatchesPerVisit = 50
 
       try {
@@ -39,27 +45,34 @@ export function ListeningTimeSyncOnEntry() {
           checked += result.checked ?? 0
           saved += result.saved ?? 0
           remaining = result.remaining ?? 0
+          retryable = result.retryable ?? 0
+          totalUniqueTracks = result.totalUniqueTracks ?? totalUniqueTracks
+          resolvedUniqueTracks = result.resolvedUniqueTracks ?? resolvedUniqueTracks
 
           if (cancelled) return
           setStatus(
             remaining > 0
-              ? `Uzupełniono ${checked} utworów, znaleziono ${saved} długości. Pozostało: ${remaining}.`
-              : `Gotowe: sprawdzono ${checked} utworów, uzupełniono ${saved} długości.`,
+              ? \`Rozpoznano długości dla ${resolvedUniqueTracks} / ${totalUniqueTracks} unikalnych utworów. Pozostało bez długości: ${remaining}.\`
+              : \`Gotowe: rozpoznano długości dla ${resolvedUniqueTracks} / ${totalUniqueTracks} unikalnych utworów.\`,
           )
 
-          if (remaining === 0 || (result.checked ?? 0) === 0) break
+          if (remaining === 0 || (result.checked ?? 0) === 0 || retryable === 0) break
         }
 
         if (cancelled) return
         if (remaining !== 0 && remaining !== null) {
-          setStatus(`Uzupełnianie w toku: sprawdzono ${checked} utworów. Pozostało około ${remaining}; wznowi się przy kolejnym wejściu w statystyki.`)
+          setStatus(
+            retryable > 0
+              ? \`Uzupełnianie trwa dalej. Rozpoznano ${resolvedUniqueTracks} / ${totalUniqueTracks} utworów; następne partie wykona automatycznie serwer.\`
+              : \`Pozostało ${remaining} utworów bez dostępnej długości z Last.fm. SONORA ponowi próbę później.\`,
+          )
         }
         if (saved > 0) router.refresh()
       } catch (error) {
         if (!cancelled) {
           setStatus(error instanceof Error ? error.message : 'Nie udało się uzupełnić czasu słuchania.')
         }
-        console.error('[listening-time] Background sync request failed.', error)
+        console.error('[listening-time] Backfill request failed.', error)
       }
     }
 
