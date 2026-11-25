@@ -427,10 +427,12 @@ export async function getRecentTracks(
   session: LastfmSession,
   limit = 20,
   page = 1,
+  range: { from?: number; to?: number } = {},
 ) {
   const data = await lastfmRequest<RecentTracks>(
     'user.getRecentTracks',
-    { user: session.name, limit, page },{ ...session, sk: session.sk },
+    { user: session.name, limit, page, from: range.from, to: range.to },
+    { ...session, sk: session.sk },
   )
 
   // The API can serialize a single result as an object instead of an array.
