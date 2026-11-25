@@ -1,11 +1,13 @@
 import { asUser, asUserOne, q } from '@/lib/db'
-import { getRecentTracks, lfAlbumName, lfArtistName, type LastfmSession } from '@/lib/lastfm'
+import { getRecentTracks, lfAlbumName, lfArtistName, type LastfmSession, type LfTrack } from '@/lib/lastfm'
 
 export type SyncState = {
   lastSyncedAt: string | null
   lastScrobbleUts: number | null
   totalPlaycount: number | null
   lastError: string | null
+  historyCursorUts?: number | null
+  historyComplete?: boolean
 }
 
 export type SyncResult = {
@@ -13,16 +15,110 @@ export type SyncResult = {
   inserted: number
   linked: number
   reachedKnownPoint: boolean
+  historyFetched: number
+  historyComplete: boolean
   state: SyncState
 }
 
 const PAGE_SIZE = 200
 const MAX_PAGES = 5
 
+export type ScrobbleRecord = {
+  uts: number
+  artist: string
+  track: string
+  album: string | null
+}
+
+export type ScrobbleBatch = {
+  scrobbles: ScrobbleRecord[]
+  fetched: number
+  minUts: number | null
+  maxUts: number | null
+  reachedKnownPoint: boolean
+  exhausted: boolean
+}
+
+/**
+ * Collects one bounded segment of Last.fm history. knownAfterUts is used by
+ * incremental sync; beforeUts is used to resume the historical backfill.
+ * Kept independent from storage so pagination can be tested with fixtures.
+ */
+export async function collectRecentScrobbleBatch(
+  fetchPage: (page: number) => Promise<{ track?: LfTrack[] }>,
+  options: {
+    pageSize?: number
+    maxPages?: number
+    knownAfterUts?: number
+    beforeUts?: number
+  } = {},
+): Promise<ScrobbleBatch> {
+  const pageSize = Math.max(1, options.pageSize ?? PAGE_SIZE)
+  const maxPages = Math.max(1, options.maxPages ?? MAX_PAGES)
+  const scrobbles: ScrobbleRecord[] = []
+  let fetched = 0
+  let minUts: number | null = null
+  let maxUts: number | null = null
+  let reachedKnownPoint = false
+  let exhausted = false
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    const response = await fetchPage(page)
+    const tracks = response.track ?? []
+    if (tracks.length === 0) {
+      exhausted = true
+      break
+    }
+
+    let foundKnownOnPage = false
+
+    for (const track of tracks) {
+      if (track['@attr']?.nowplaying === 'true' || !track.date?.uts) continue
+      const uts = Number(track.date.uts)
+      if (!Number.isSafeInteger(uts) || uts <= 0) continue
+
+      fetched += 1
+
+      if (options.knownAfterUts !== undefined && uts <= options.knownAfterUts) {
+        foundKnownOnPage = true
+        continue
+      }
+      if (options.beforeUts !== undefined && uts >= options.beforeUts) continue
+
+      const artist = lfArtistName(track.artist)
+      const title = track.name?.trim()
+      if (!artist || !title) continue
+
+      minUts = minUts === null ? uts : Math.min(minUts, uts)
+      maxUts = maxUts === null ? uts : Math.max(maxUts, uts)
+      scrobbles.push({
+        uts,
+        artist,
+        track: title,
+        album: lfAlbumName(track.album),
+      })
+    }
+
+    if (foundKnownOnPage) {
+      reachedKnownPoint = true
+      break
+    }
+    // Count raw API items, not timestamped scrobbles: Last.fm may append a
+    // now-playing item to the first page, and that must not imply exhaustion.
+    if (tracks.length < pageSize) {
+      exhausted = true
+      break
+    }
+  }
+
+  return { scrobbles, fetched, minUts, maxUts, reachedKnownPoint, exhausted }
+}
+
 export async function getSyncState(username: string): Promise<SyncState> {
   const row = await asUserOne<Record<string, unknown>>(username, [
     q(
-      `select last_synced_at, last_scrobble_uts, total_playcount, last_error
+      `select last_synced_at, last_scrobble_uts, total_playcount, last_error,
+              history_cursor_uts, history_complete
        from public.sync_state where username = $1`,
       [username],
     ),
@@ -33,6 +129,11 @@ export async function getSyncState(username: string): Promise<SyncState> {
     lastScrobbleUts: row?.last_scrobble_uts ? Number(row.last_scrobble_uts) : null,
     totalPlaycount: row?.total_playcount ? Number(row.total_playcount) : null,
     lastError: (row?.last_error as string) ?? null,
+    historyCursorUts:
+      row?.history_cursor_uts === null || row?.history_cursor_uts === undefined
+        ? null
+        : Number(row.history_cursor_uts),
+    historyComplete: Boolean(row?.history_complete),
   }
 }
 
@@ -53,53 +154,79 @@ export async function syncScrobbles(
   const state = await getSyncState(username)
   const knownUts = state.lastScrobbleUts ?? 0
 
-  let fetched = 0
-  let inserted = 0
-  let newestUts = knownUts
-  let reachedKnownPoint = false
-  const pages: Array<{ uts: number; artist: string; track: string; album: string | null }> = []
+  // Existing accounts may have only the newest pages from an older sync.
+  const oldestRow = await asUserOne<{ oldest_uts: string | number | null }>(username, [
+    q(
+      `select min(uts)::bigint as oldest_uts
+       from public.scrobbles where username = $1`,
+      [username],
+    ),
+  ])
+  const oldestStoredUts =
+    oldestRow?.oldest_uts === null || oldestRow?.oldest_uts === undefined
+      ? null
+      : Number(oldestRow.oldest_uts)
 
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const recent = await getRecentTracks(session, PAGE_SIZE, page)
-    const tracks = recent.track ?? []
-    if (tracks.length === 0) {
-      reachedKnownPoint = true
-      break
-    }
+  const head = await collectRecentScrobbleBatch(
+    (page) => getRecentTracks(session, PAGE_SIZE, page),
+    { pageSize: PAGE_SIZE, maxPages: MAX_PAGES, knownAfterUts: knownUts },
+  )
 
-    let newOnThisPage = 0
-    for (const track of tracks) {
-      // "Now playing" entries have no timestamp and are not scrobbles yet.
-      if (track['@attr']?.nowplaying === 'true' || !track.date?.uts) continue
+  const newestUts = Math.max(knownUts, head.maxUts ?? 0)
+  let historyCursorUts = state.historyCursorUts ?? null
+  let historyComplete = state.historyComplete ?? false
+  let historyFetched = 0
+  let entries = [...head.scrobbles]
 
-      const uts = Number(track.date.uts)
-      if (!Number.isFinite(uts)) continue
-
-      fetched += 1
-      newestUts = Math.max(newestUts, uts)
-      if (uts <= knownUts) continue
-
-      newOnThisPage += 1
-      pages.push({
-        uts,
-        artist: lfArtistName(track.artist) ?? 'Nieznany wykonawca',
-        track: track.name,
-        album: lfAlbumName(track.album),
-      })
-    }
-
-    if (newOnThisPage === 0 || tracks.length < PAGE_SIZE) {
-      reachedKnownPoint = true
-      break
+  // Start before the oldest stored row, or before the head batch if its page
+  // ceiling was reached. A short head page means the API history is exhausted.
+  if (!historyComplete && historyCursorUts === null) {
+    if (head.exhausted) {
+      historyComplete = true
+    } else {
+      const anchor =
+        !head.reachedKnownPoint && head.minUts !== null
+          ? head.minUts
+          : oldestStoredUts ?? head.minUts
+      if (anchor !== null) historyCursorUts = anchor - 1
+      else historyComplete = true
     }
   }
 
-  if (pages.length > 0) {
-    // `on conflict do nothing` is what makes re-syncing idempotent. Rows are
-    // sent in chunks because a single HTTP transaction has a practical size
-    // limit and a first-time sync can cover hundreds of scrobbles.
+  if (!historyComplete && historyCursorUts !== null) {
+    if (historyCursorUts <= 0) {
+      historyCursorUts = null
+      historyComplete = true
+    } else {
+      const history = await collectRecentScrobbleBatch(
+        (page) =>
+          getRecentTracks(session, PAGE_SIZE, page, {
+            to: historyCursorUts!,
+          }),
+        { pageSize: PAGE_SIZE, maxPages: MAX_PAGES, beforeUts: historyCursorUts },
+      )
+      historyFetched = history.fetched
+      entries = entries.concat(history.scrobbles)
+
+      if (history.exhausted || history.minUts === null) {
+        historyCursorUts = null
+        historyComplete = true
+      } else {
+        historyCursorUts = history.minUts - 1
+        if (historyCursorUts <= 0) {
+          historyCursorUts = null
+          historyComplete = true
+        }
+      }
+    }
+  }
+
+  let inserted = 0
+  if (entries.length > 0) {
+    // Cursor advances only after every chunk commits. A replay is safe because
+    // the unique key makes each insert idempotent.
     const CHUNK = 150
-    const statements = pages.map((entry) =>
+    const statements = entries.map((entry) =>
       q(
         `insert into public.scrobbles (username, uts, artist, album, track)
          values ($1, $2, $3, $4, $5)
@@ -119,18 +246,22 @@ export async function syncScrobbles(
 
   const row = await asUserOne<Record<string, unknown>>(username, [
     q(
-      `insert into public.sync_state (username, last_synced_at, last_scrobble_uts, total_playcount, last_error)
-       values ($1, now(), $2, $3, null)
+      `insert into public.sync_state
+         (username, last_synced_at, last_scrobble_uts, total_playcount,
+          history_cursor_uts, history_complete, last_error)
+       values ($1, now(), $2, $3, $4, $5, null)
        on conflict (username) do update set
          last_synced_at = now(),
          last_scrobble_uts = greatest(public.sync_state.last_scrobble_uts, excluded.last_scrobble_uts),
          total_playcount = coalesce(excluded.total_playcount, public.sync_state.total_playcount),
+         history_cursor_uts = excluded.history_cursor_uts,
+         history_complete = excluded.history_complete,
          last_error = null,
          updated_at = now()
-       returning last_synced_at, last_scrobble_uts, total_playcount, last_error`,
-      [username, newestUts || null, totalPlaycount ?? null],
+       returning last_synced_at, last_scrobble_uts, total_playcount, last_error,
+                 history_cursor_uts, history_complete`,
+      [username, newestUts || null, totalPlaycount ?? null, historyCursorUts, historyComplete],
     ),
-    // Keep a per-run history so "last sync" is never the only visible fact.
     q(
       `insert into public.sync_history (username, inserted) values ($1, $2)`,
       [username, inserted],
@@ -138,15 +269,22 @@ export async function syncScrobbles(
   ])
 
   return {
-    fetched,
+    fetched: head.fetched,
     inserted,
     linked,
-    reachedKnownPoint,
+    reachedKnownPoint: head.reachedKnownPoint,
+    historyFetched,
+    historyComplete,
     state: {
       lastSyncedAt: (row?.last_synced_at as string) ?? null,
       lastScrobbleUts: row?.last_scrobble_uts ? Number(row.last_scrobble_uts) : null,
       totalPlaycount: row?.total_playcount ? Number(row.total_playcount) : null,
       lastError: null,
+      historyCursorUts:
+        row?.history_cursor_uts === null || row?.history_cursor_uts === undefined
+          ? null
+          : Number(row.history_cursor_uts),
+      historyComplete: Boolean(row?.history_complete),
     },
   }
 }
@@ -269,6 +407,21 @@ export async function linkScrobbles(username: string, albumId?: string) {
   ])
 
   return (linkRows as unknown[]).length + (countRows as unknown[]).length
+}
+
+/** Canonical artist/album identities present in the local Last.fm mirror. */
+export async function getScrobbledAlbumKeys(username: string): Promise<Set<string>> {
+  const [rows] = await asUser(username, [
+    q(
+      `select distinct lower(trim(album)) || '::' || lower(trim(artist)) as album_key
+       from public.scrobbles
+       where username = $1 and nullif(trim(album), '') is not null`,
+      [username],
+    ),
+  ])
+  return new Set(
+    (rows as Record<string, unknown>[]).map((row) => String(row.album_key)),
+  )
 }
 
 export type ListeningActivityPoint = { month: string; scrobbles: number }

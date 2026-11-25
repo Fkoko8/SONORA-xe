@@ -222,7 +222,8 @@ export async function getAccountSession(): Promise<LocalAccount | null> {
   const tokenHash = hashToken(token)
 
   const session = await asSessionTokenOne<Record<string, unknown>>(tokenHash, [
-    q(`select account_id, expires_at from public.local_sessions where token_hash = $1`, [
+    q(`select account_id, expires_at from public.local_sessions
+       where token_hash = $1 and expires_at > now()`, [
       tokenHash,
     ]),
   ])
@@ -250,9 +251,16 @@ export async function endAccountSession() {
   const token = store.get(COOKIE_NAME)?.value
 
   if (token) {
-    await asAnonymous([
-      q(`delete from public.local_sessions where token_hash = $1`, [hashToken(token)]),
-    ]).catch(() => {})
+    const tokenHash = hashToken(token)
+    const session = await asSessionTokenOne<{ account_id: string }>(tokenHash, [
+      q(`select account_id from public.local_sessions where token_hash = $1`, [tokenHash]),
+    ]).catch(() => null)
+
+    if (session?.account_id) {
+      await asAccount(String(session.account_id), null, [
+        q(`delete from public.local_sessions where token_hash = $1`, [tokenHash]),
+      ]).catch(() => {})
+    }
   }
 
   store.delete(COOKIE_NAME)

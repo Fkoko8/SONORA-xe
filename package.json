@@ -12,6 +12,7 @@
     "db:check-migration": "node scripts/check-migration.mjs",
     "test:flow": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-flow.mjs",
     "test:analytics": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-listening-analytics.mjs",
+    "test:scrobble-sync": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs scripts/test-scrobble-sync.mjs",
     "test:functional": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs scripts/test-functional.mjs",
     "covers:check": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs scripts/diagnose-covers.mjs",
     "library:reset-ownership": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs scripts/reset-library-ownership.mjs",

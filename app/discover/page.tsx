@@ -32,6 +32,7 @@ import {
   listCatalogGenres,
 } from '@/lib/catalog'
 import { searchReleaseGroups } from '@/lib/musicbrainz'
+import { getScrobbledAlbumKeys } from '@/lib/scrobbles'
 
 export const dynamic = 'force-dynamic'
 
@@ -278,17 +279,21 @@ async function loadTrackDrivenArtists(session: LastfmSession, limit = 12) {
  * Last.fm top-album history are left out.
  */
 async function loadRecommended(session: LastfmSession, username: string) {
-  const [discovery, alreadyPlayedAlbums] = await Promise.all([
+  const [discovery, alreadyPlayedAlbums, scrobbledAlbumKeys] = await Promise.all([
     loadTrackDrivenArtists(session, 8),
     safe(getTopAlbums(session, 100), []),
+    safe(getScrobbledAlbumKeys(username), new Set<string>()),
   ])
 
   const albumsByArtist = await Promise.all(
     discovery.artists.map((artist) => safe(getArtistTopAlbums(session, artist.name, 4), [])),
   )
-  const playedAlbumKeys = new Set(alreadyPlayedAlbums.map((album) =>
-    `${album.name.trim().toLocaleLowerCase()}::${(extractArtistName(album) ?? '').trim().toLocaleLowerCase()}`,
-  ))
+  const playedAlbumKeys = new Set([
+    ...scrobbledAlbumKeys,
+    ...alreadyPlayedAlbums.map((album) =>
+      `${album.name.trim().toLocaleLowerCase()}::${(extractArtistName(album) ?? '').trim().toLocaleLowerCase()}`,
+    ),
+  ])
   const candidates = albumsByArtist.flatMap((albums, index) => {
     const artist = discovery.artists[index]
     return albums.map((album) => ({
@@ -352,7 +357,10 @@ export default async function DiscoverPage({
   // to My Library, and nothing on this screen creates an album.
   const catalogCategory = params.category || undefined
   const catalogGenre = params.genre || undefined
-  const catalogSort = (params.sort as 'title' | 'artist' | 'year' | 'recent') || 'title'
+  const requestedSort = params.sort
+  const catalogSort = (['title', 'artist', 'year', 'recent'] as const).includes(
+    requestedSort as 'title' | 'artist' | 'year' | 'recent',
+  ) ? (requestedSort as 'title' | 'artist' | 'year' | 'recent') : 'title'
   const pageSize = 60
   const catalogPage = Math.max(Number(params.page ?? '1') || 1, 1)
   const catalogOffset = (catalogPage - 1) * pageSize
@@ -455,7 +463,9 @@ export default async function DiscoverPage({
     // External hits are matched onto the catalog and shown only when they land
     // there, so "Add to Library" is never offered for something that does not
     // exist in the pool.
-    const seen = new Set(catalogHits.map((album) => album.id))
+    const identityKey = (artist: string, title: string) =>
+      `${artist.normalize('NFKC').trim().toLocaleLowerCase()}::${title.normalize('NFKC').trim().toLocaleLowerCase()}`
+    const seen = new Set(catalogHits.map((album) => identityKey(album.artist, album.title)))
     const external = dedupe([
       ...lfmAlbums.map((album) => ({
         title: album.name,
@@ -467,7 +477,7 @@ export default async function DiscoverPage({
         artist: result.artist,
         coverUrl: result.coverUrl,
       })),
-    ]).filter((candidate) => !seen.has(candidate.title.toLowerCase()))
+    ]).filter((candidate) => !seen.has(identityKey(candidate.artist, candidate.title)))
 
     const matched = await matchToCatalog(session.name, external.slice(0, 12))
     notInCatalog = matched.missing.map((entry) => ({

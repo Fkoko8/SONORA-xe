@@ -9,7 +9,9 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:
  * purpose can never be decrypted as another.
  */
 function encryptionKey(purpose: string) {
-  const secret = process.env.SESSION_SECRET
+  const secret =
+    process.env.SESSION_SECRET ??
+    (process.env.NODE_ENV === 'production' ? null : 'scrobble-dev-secret-change-me')
   if (!secret) {
     throw new Error(
       'SESSION_SECRET is not set — cannot encrypt stored secrets. Add it in Settings → Environment.',
