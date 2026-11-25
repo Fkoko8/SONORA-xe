@@ -3,7 +3,7 @@
  * browser React runtime produces (React's own encodeReply + Next-Action
  * header), so server actions can be exercised without a browser.
  *
- *   COOKIE="sonora_account=$(node scripts/dev-session.mjs SONORA_LOGIN)" \
+ *   COOKIE="$(node scripts/dev-session.mjs SONORA_LOGIN)" \
  *     node scripts/call-action.mjs <actionId> <path> '<jsonFields>' [--no-prev]
  *
  * Action IDs come from .next/dev/server/server-reference-manifest.json
