@@ -88,7 +88,7 @@ export async function syncMissingListeningDurations(
     })
     .sort((a, b) => b.plays - a.plays || a.artist.localeCompare(b.artist))
   const totalTracks = counts.size
-  const resolvedBeforeBatch = [...known.values()].filter((entry) => entry.hasDuration).length
+  const resolvedBeforeBatch = [...counts.keys()].filter((id) => known.get(id)?.hasDuration).length
   const batch = candidates.slice(0, Math.max(1, Math.min(limit, 30)))
   const rows: Array<{
     artist_key: string
