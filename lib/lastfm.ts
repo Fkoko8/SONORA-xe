@@ -633,6 +633,31 @@ export async function getSimilarArtists(session: LastfmSession, artist: string, 
   return data.similarartists?.artist ?? []
 }
 
+export type SimilarTrack = {
+  name: string
+  url: string
+  artist: { name: string } | string
+  image?: LfImage[]
+  match?: number
+}
+
+/** Similar tracks provide recommendations grounded in the user's actual listening. */
+export async function getSimilarTracks(
+  session: LastfmSession,
+  artist: string,
+  track: string,
+  limit = 8,
+) {
+  const data = await lastfmRequest<{
+    similartracks?: { track?: SimilarTrack[] }
+  }>(
+    'track.getSimilar',
+    { artist, track, limit, autocorrect: 1 },
+    { ...session, sk: session.sk },
+  )
+  return data.similartracks?.track ?? []
+}
+
 export async function searchArtist(session: LastfmSession, artist: string, limit = 8) {
   const data = await lastfmRequest<{
     results: { artistmatches: { artist: SimilarArtist[] } }
