@@ -7,7 +7,6 @@ import { AlbumCover } from '@/components/albums/album-cover'
 import { requireSession } from '@/lib/auth'
 import {
   getArtistTopAlbums,
-  getSimilarArtists,
   getSimilarTracks,
   getTagTopAlbums,
   getTopArtists,
@@ -22,7 +21,6 @@ import {
   type LastfmSession,
   type LfImage,
 } from '@/lib/lastfm'
-import { listAlbums } from '@/lib/albums'
 import { getArtistImages, portraitFor } from '@/lib/artist-image'
 import {
   browseCatalog,
@@ -160,49 +158,139 @@ async function matchToCatalog(
 }
 
 /**
- * Recommendations come from real Last.fm "similar artist" data, then get matched
- * back onto the SONORA catalog so every suggestion is one the user can actually
- * add. A suggestion outside the catalog is dropped rather than offered.
+ * Build one shared recommendation signal from the tracks the user has played
+ * recently. A one-month window makes suggestions evolve with current listening;
+ * all-time tracks are only used to fill gaps for newer or sparse accounts.
  */
-async function loadRecommended(session: LastfmSession, username: string) {
-  const [topTracks, alreadyPlayedAlbums] = await Promise.all([
-    safe(getTopTracks(session, 15), []),
-    safe(getTopAlbums(session, 100), []),
-  ])
-  const seeds = topTracks.slice(0, 8)
-  const similarByTrack = await Promise.all(
-    seeds.map((track) => safe(getSimilarTracks(session, extractArtistName(track) ?? '', track.name, 6), [])),
+async function loadTrackDrivenArtists(session: LastfmSession, limit = 12) {
+  const recentTracks = await safe(getTopTracks(session, 20, '1month'), [])
+  const seeds = recentTracks.slice(0, 10)
+  const seedKeys = new Set(seeds.map((track) =>
+    `${(extractArtistName(track) ?? '').trim().toLocaleLowerCase()}::${track.name.trim().toLocaleLowerCase()}`,
+  ))
+
+  // Fill only missing seed slots with all-time favorites; recent listening
+  // remains first and therefore carries the strongest influence.
+  if (seeds.length < 8) {
+    const allTimeTracks = await safe(getTopTracks(session, 16, 'overall'), [])
+    for (const track of allTimeTracks) {
+      const key = `${(extractArtistName(track) ?? '').trim().toLocaleLowerCase()}::${track.name.trim().toLocaleLowerCase()}`
+      if (!seedKeys.has(key)) {
+        seeds.push(track)
+        seedKeys.add(key)
+      }
+      if (seeds.length >= 8) break
+    }
+  }
+
+  const similarBySeed = await Promise.all(
+    seeds.map((track) => {
+      const artist = extractArtistName(track)
+      return artist
+        ? safe(getSimilarTracks(session, artist, track.name, 8), [])
+        : Promise.resolve([])
+    }),
   )
 
-  const artistScores = new Map<string, { name: string; score: number }>()
-  similarByTrack.forEach((tracks, index) => {
-    const seedWeight = Math.max(1, Number(seeds[index]?.playcount ?? 1))
+  const scores = new Map<string, {
+    name: string
+    url: string
+    image?: LfImage[]
+    score: number
+  }>()
+
+  similarBySeed.forEach((tracks, index) => {
+    // Count each suggested artist once per seed track (using its strongest
+    // matching track), then combine evidence across the user's seed tracks.
+    const bestForSeed = new Map<string, {
+      name: string
+      url: string
+      image?: LfImage[]
+      match: number
+    }>()
+
     for (const track of tracks) {
-      const artist = extractArtistName(track)
-      if (!artist) continue
-      const key = artist.trim().toLocaleLowerCase()
+      const name = extractArtistName(track)
+      if (!name) continue
+      const key = name.trim().toLocaleLowerCase()
       if (!key) continue
-      const score = (Number(track.match ?? 0) || 0.1) * Math.log2(seedWeight + 1)
-      const current = artistScores.get(key)
-      if (current) current.score += score
-      else artistScores.set(key, { name: artist, score })
+
+      const artistValue = track.artist
+      const artistUrl = artistValue && typeof artistValue === 'object' &&
+        'url' in artistValue && typeof artistValue.url === 'string'
+        ? artistValue.url
+        : `https://www.last.fm/music/${encodeURIComponent(name)}`
+      const matchValue = Number(track.match ?? 0)
+      const match = Number.isFinite(matchValue) && matchValue > 0
+        ? Math.min(matchValue, 1)
+        : 0.1
+      const current = bestForSeed.get(key)
+      if (!current || match > current.match) {
+        bestForSeed.set(key, {
+          name,
+          url: artistUrl,
+          image: track.image,
+          match,
+        })
+      }
+    }
+
+    const playcount = Math.max(1, Number(seeds[index]?.playcount ?? 1) || 1)
+    const listeningWeight = 1 + Math.log2(playcount)
+    for (const [key, artist] of bestForSeed) {
+      const current = scores.get(key)
+      const weightedMatch = artist.match * listeningWeight
+      if (current) current.score += weightedMatch
+      else scores.set(key, {
+        name: artist.name,
+        url: artist.url,
+        image: artist.image,
+        score: weightedMatch,
+      })
     }
   })
 
-  const knownArtists = new Set((await safe(getTopArtists(session, 100), [])).map((artist) => artist.name.toLocaleLowerCase()))
-  const suggestedArtists = [...artistScores.values()]
-    .filter((artist) => !knownArtists.has(artist.name.toLocaleLowerCase()))
+  const [knownArtists] = await Promise.all([
+    safe(getTopArtists(session, 100), []),
+  ])
+  const excluded = new Set([
+    ...knownArtists.map((artist) => artist.name),
+    ...seeds.map((track) => extractArtistName(track) ?? ''),
+  ].map((name) => name.trim().toLocaleLowerCase()).filter(Boolean))
+
+  const artists = [...scores.entries()]
+    .filter(([key]) => !excluded.has(key))
+    .map(([, artist]) => artist)
     .sort((a, b) => b.score - a.score)
-    .slice(0, 8)
+    .slice(0, limit)
+
+  return {
+    basedOn: seeds.slice(0, 5).map((track) =>
+      `${track.name} — ${extractArtistName(track) ?? 'Nieznany wykonawca'}`,
+    ),
+    artists,
+  }
+}
+
+/**
+ * Albums are selected from artists connected to recent seed tracks, then
+ * resolved against the SONORA catalog. Albums already present in the user's
+ * Last.fm top-album history are left out.
+ */
+async function loadRecommended(session: LastfmSession, username: string) {
+  const [discovery, alreadyPlayedAlbums] = await Promise.all([
+    loadTrackDrivenArtists(session, 8),
+    safe(getTopAlbums(session, 100), []),
+  ])
 
   const albumsByArtist = await Promise.all(
-    suggestedArtists.map((artist) => safe(getArtistTopAlbums(session, artist.name, 3), [])),
+    discovery.artists.map((artist) => safe(getArtistTopAlbums(session, artist.name, 4), [])),
   )
   const playedAlbumKeys = new Set(alreadyPlayedAlbums.map((album) =>
     `${album.name.trim().toLocaleLowerCase()}::${(extractArtistName(album) ?? '').trim().toLocaleLowerCase()}`,
   ))
   const candidates = albumsByArtist.flatMap((albums, index) => {
-    const artist = suggestedArtists[index]
+    const artist = discovery.artists[index]
     return albums.map((album) => ({
       title: album.name,
       artist: extractArtistName(album) ?? artist.name,
@@ -212,50 +300,11 @@ async function loadRecommended(session: LastfmSession, username: string) {
     !playedAlbumKeys.has(`${album.title.trim().toLocaleLowerCase()}::${album.artist.trim().toLocaleLowerCase()}`),
   )
 
-  const { albums } = await matchToCatalog(username, dedupe(candidates).slice(0, 24))
+  const { albums } = await matchToCatalog(username, dedupe(candidates).slice(0, 32))
   return {
-    basedOn: seeds.slice(0, 5).map((track) => `${track.name} — ${extractArtistName(track) ?? 'Nieznany wykonawca'}`),
-    albums: albums.slice(0, 12),
+    basedOn: discovery.basedOn,
+    albums: albums.filter((album) => !album.inLibrary).slice(0, 12),
   }
-}
-
-/**
- * "Because you rated…" — starts from the artists of the user's highest-rated
- * library albums and walks Last.fm's similarity graph. Every input is real:
- * the rating comes from SONORA, the similarity from Last.fm.
- */
-async function loadRatedRecommendations(session: LastfmSession, username: string) {
-  const rated = await listAlbums(session.name, {
-    sort: 'rating',
-    limit: 5,
-  }).catch(() => [])
-
-  const ratedArtists = [...new Set(rated.map((album) => album.artist))].slice(0, 3)
-  const similarByArtist = await Promise.all(
-    ratedArtists.map((artist) => safe(getSimilarArtists(session, artist, 3), [])),
-  )
-  const seen = new Set<string>()
-  const similar = similarByArtist.flat().filter((entry) => {
-    const key = entry.name.trim().toLowerCase()
-    if (!key || seen.has(key)) return false
-    seen.add(key)
-    return true
-  }).slice(0, 6)
-
-  const albumsByArtist = await Promise.all(
-    similar.map((entry) => safe(getArtistTopAlbums(session, entry.name, 1), [])),
-  )
-  const candidates = albumsByArtist.flatMap((albums, index) => {
-    const artist = similar[index]
-    return albums.map((album) => ({
-      title: album.name,
-      artist: extractArtistName(album) ?? artist.name,
-      coverUrl: pickLargestImage(album.image),
-    }))
-  })
-
-  const { albums } = await matchToCatalog(username, dedupe(candidates).slice(0, 14))
-  return { basedOn: ratedArtists, albums: albums.slice(0, 9) }
 }
 
 function extractArtistName(album: { artist?: unknown }) {
@@ -342,42 +391,13 @@ export default async function DiscoverPage({
   let similarBasedOn: string[] = []
 
   if (view === 'similar') {
-    const topTracks = await safe(getTopTracks(session, 12), [])
-    const seeds = topTracks.slice(0, 8)
-    similarBasedOn = seeds.slice(0, 4).map((track) =>
-      `${track.name} — ${extractArtistName(track) ?? 'Nieznany wykonawca'}`,
+    const discovery = await loadTrackDrivenArtists(session, 12)
+    similarBasedOn = discovery.basedOn
+    const portraits = await getArtistImages(
+      discovery.artists.map((artist) => artist.name),
+      session,
     )
-    const results = await Promise.all(
-      seeds.map((track) => safe(
-        getSimilarTracks(session, extractArtistName(track) ?? '', track.name, 6),
-        [],
-      )),
-    )
-    const artistScores = new Map<string, { name: string; url: string; image?: LfImage[]; score: number }>()
-    results.forEach((tracks) => {
-      for (const track of tracks) {
-        const name = extractArtistName(track)
-        if (!name) continue
-        const key = name.trim().toLocaleLowerCase()
-        if (!key) continue
-        const current = artistScores.get(key)
-        const score = Number(track.match ?? 0) || 0.1
-        if (current) current.score += score
-        else {
-          const artistUrl = typeof track.artist === 'object' && track.artist !== null &&
-            'url' in track.artist && typeof track.artist.url === 'string'
-            ? track.artist.url
-            : `https://www.last.fm/music/${encodeURIComponent(name)}`
-          artistScores.set(key, { name, url: artistUrl, image: track.image, score })
-        }
-      }
-    })
-    const knownArtists = new Set((await safe(getTopArtists(session, 100), [])).map((artist) => artist.name.toLocaleLowerCase()))
-    const unique = [...artistScores.values()]
-      .filter((artist) => !knownArtists.has(artist.name.toLocaleLowerCase()))
-      .sort((a, b) => b.score - a.score)
-    const portraits = await getArtistImages(unique.slice(0, 12).map((artist) => artist.name), session)
-    similar = unique.slice(0, 12).map((artist) => ({
+    similar = discovery.artists.map((artist) => ({
       name: artist.name,
       url: artist.url,
       image: artist.image,
@@ -387,15 +407,8 @@ export default async function DiscoverPage({
 
   /* --- recommendations -------------------------------------------------- */
   let recommended: Awaited<ReturnType<typeof loadRecommended>> = { basedOn: [], albums: [] }
-  let ratedBased: Awaited<ReturnType<typeof loadRatedRecommendations>> = {
-    basedOn: [],
-    albums: [],
-  }
   if (view === 'recommended') {
-    ;[recommended, ratedBased] = await Promise.all([
-      loadRecommended(session, session.name),
-      loadRatedRecommendations(session, session.name),
-    ])
+    recommended = await loadRecommended(session, session.name)
   }
 
   /* --- genre browsing --------------------------------------------------- */
@@ -486,7 +499,7 @@ export default async function DiscoverPage({
             Odkrywaj
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Rekomendacje analizują Twoje najczęściej słuchane utwory, szukają do nich podobnych nagrań i wykonawców, a potem dobierają albumy z katalogu SONORA.
+            Propozycje zmieniają się wraz z Twoimi odsłuchami z ostatnich 30 dni. SONORA szuka podobnych utworów i wykonawców, a następnie dobiera albumy ze wspólnego katalogu.
           </p>
         </header>
 
@@ -560,12 +573,12 @@ export default async function DiscoverPage({
         {view === 'recommended' ? (
           <section className="mt-8">
             <h2 className="font-display text-lg font-semibold tracking-tight">
-              Albumy dopasowane do Twoich odsłuchów
+              Albumy inspirowane Twoimi ostatnimi odsłuchami
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {recommended.basedOn.length > 0
-                ? `Na podstawie wykonawców: ${recommended.basedOn.join(', ')}`
-                : 'Brak danych — potrzebne są odsłuchy na Last.fm.'}
+                ? `Na podstawie utworów słuchanych w ostatnich 30 dniach: ${recommended.basedOn.join(', ')}`
+                : 'Brak danych z ostatnich 30 dni — uzupełniamy je ulubionymi utworami z całej historii.'}
             </p>
 
             {recommended.albums.length === 0 ? (
@@ -580,22 +593,7 @@ export default async function DiscoverPage({
               </ul>
             )}
 
-            <h2 className="font-display mt-8 text-lg font-semibold tracking-tight">
-              Bo wysoko oceniłeś ich albumy
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {ratedBased.basedOn.length > 0
-                ? `Od artystów Twoich najlepiej ocenionych albumów: ${ratedBased.basedOn.join(', ')}`
-                : 'Oceń kilka albumów, a pojawią się tu rekomendacje na ich podstawie.'}
-            </p>
 
-            {ratedBased.albums.length === 0 ? null : (
-              <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {ratedBased.albums.map((album) => (
-                  <AlbumTile key={`${album.artist}-${album.title}`} {...album} />
-                ))}
-              </ul>
-            )}
           </section>
         ) : null}
 
