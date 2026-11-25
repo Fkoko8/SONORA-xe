@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation'
 
 import { getAccountSession, getLastfmLink, linkToSession, type LocalAccount } from '@/lib/accounts'
-import { getSession } from '@/lib/session'
 import type { LastfmSession } from '@/lib/lastfm'
 
 /**
@@ -28,13 +27,10 @@ export async function requireAccount(): Promise<LocalAccount> {
 }
 
 /**
- * The Last.fm session, resolved from the cookie when it is still there and from
- * the account's stored link otherwise.
+ * The Last.fm session is always restored from the encrypted account link.
+ * Shared secrets and session keys are never read from a browser cookie.
  */
 export async function requireSession(): Promise<LastfmSession> {
-  const direct = await getSession()
-  if (direct) return direct
-
   const account = await getAccountSession()
   if (!account) redirect('/login')
 
@@ -45,9 +41,6 @@ export async function requireSession(): Promise<LastfmSession> {
 }
 
 export async function optionalSession(): Promise<LastfmSession | null> {
-  const direct = await getSession()
-  if (direct) return direct
-
   const account = await getAccountSession()
   if (!account) return null
 
