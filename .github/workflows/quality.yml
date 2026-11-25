@@ -36,3 +36,6 @@ jobs:
 
       - name: Listening analytics tests
         run: pnpm test:analytics
+
+      - name: Scrobble pagination tests
+        run: pnpm test:scrobble-sync
