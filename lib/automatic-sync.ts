@@ -2,6 +2,7 @@ import { getLastfmLink, linkToSession, type LastfmLink } from '@/lib/accounts'
 import { importScrobbledAlbums } from '@/lib/album-match'
 import { sql } from '@/lib/db'
 import { getSyncState, recordSyncError, syncScrobbles } from '@/lib/scrobbles'
+import { syncMissingListeningDurations } from '@/lib/listening-time-sync'
 
 const SYNC_INTERVAL_MS = 55 * 60 * 1000
 const EXECUTION_BUDGET_MS = 50 * 1000
@@ -15,6 +16,9 @@ export type AutomaticSyncReport = {
   failed: number
   scrobblesAdded: number
   albumsImported: number
+  durationTracksChecked: number
+  durationTracksSaved: number
+  durationTracksRemaining: number
   remainingAccounts: number
   durationMs: number
 }
@@ -38,6 +42,9 @@ export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
     failed: 0,
     scrobblesAdded: 0,
     albumsImported: 0,
+    durationTracksChecked: 0,
+    durationTracksSaved: 0,
+    durationTracksRemaining: 0,
     remainingAccounts: 0,
     durationMs: 0,
   }
@@ -70,30 +77,55 @@ export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
     }
 
     try {
+      const session = linkToSession(link)
       const state = await getSyncState(link.lastfmUsername)
       const lastSyncedAt = state.lastSyncedAt ? Date.parse(state.lastSyncedAt) : Number.NaN
-      if (Number.isFinite(lastSyncedAt) && Date.now() - lastSyncedAt < SYNC_INTERVAL_MS) {
+      const shouldSyncScrobbles =
+        !Number.isFinite(lastSyncedAt) || Date.now() - lastSyncedAt >= SYNC_INTERVAL_MS
+
+      if (shouldSyncScrobbles) {
+        try {
+          const sync = await syncScrobbles(session)
+          report.scrobblesAdded += sync.inserted
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : 'Nieznany błąd synchronizacji scrobble\'i.'
+          console.error('[lastfm-cron] Scrobble sync failed.', error)
+          await recordSyncError(link.lastfmUsername, message).catch(() => {})
+          report.failed += 1
+        }
+
+        try {
+          const imported = await importScrobbledAlbums(link.lastfmUsername, session, {
+            limit: 3,
+          })
+          report.albumsImported += imported.libraryAdded
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : 'Nieznany błąd importu albumów.'
+          console.error('[lastfm-cron] Album import failed.', error)
+          await recordSyncError(link.lastfmUsername, 'Import albumów: ' + message).catch(() => {})
+          report.failed += 1
+        }
+      } else {
         report.skipped += 1
-        continue
       }
 
-      const session = linkToSession(link)
-      const sync = await syncScrobbles(session)
-      report.scrobblesAdded += sync.inserted
-
+      // Duration metadata backfill is independent of the scrobble-sync
+      // interval. Every scheduled run advances this resumable queue even when
+      // the recent listening history itself is already up to date.
       try {
-        const imported = await importScrobbledAlbums(link.lastfmUsername, session, {
-          limit: 3,
-        })
-        report.albumsImported += imported.libraryAdded
+        const durationSync = await syncMissingListeningDurations(session, 20)
+        report.durationTracksChecked += durationSync.checked
+        report.durationTracksSaved += durationSync.saved
+        report.durationTracksRemaining += durationSync.remaining
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : 'Nieznany błąd importu albumów.'
-        console.error('[lastfm-cron] Album import failed.', error)
-        await recordSyncError(link.lastfmUsername, 'Import albumów: ' + message).catch(() => {})
+          error instanceof Error ? error.message : 'Nieznany błąd uzupełniania długości utworów.'
+        console.error('[lastfm-cron] Listening-time metadata backfill failed.', error)
+        await recordSyncError(link.lastfmUsername, 'Czas słuchania: ' + message).catch(() => {})
         report.failed += 1
       }
-
       report.processed += 1
     } catch (error) {
       const message =

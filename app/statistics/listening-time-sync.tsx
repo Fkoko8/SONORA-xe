@@ -8,6 +8,9 @@ type SyncResult = {
   checked?: number
   saved?: number
   remaining?: number
+  totalTracks?: number
+  resolvedTracks?: number
+  waitingForRetry?: boolean
   error?: string
 }
 
@@ -26,6 +29,9 @@ export function ListeningTimeSyncOnEntry() {
       let checked = 0
       let saved = 0
       let remaining: number | null = null
+      let totalTracks = 0
+      let resolvedTracks = 0
+      let waitingForRetry = false
       const maxBatchesPerVisit = 50
 
       try {
@@ -39,12 +45,18 @@ export function ListeningTimeSyncOnEntry() {
           checked += result.checked ?? 0
           saved += result.saved ?? 0
           remaining = result.remaining ?? 0
+          totalTracks = result.totalTracks ?? totalTracks
+          resolvedTracks = result.resolvedTracks ?? resolvedTracks
+          waitingForRetry = result.waitingForRetry ?? false
 
           if (cancelled) return
+          const percent = totalTracks > 0 ? Math.round((resolvedTracks / totalTracks) * 100) : 0
           setStatus(
             remaining > 0
-              ? `Uzupełniono ${checked} utworów, znaleziono ${saved} długości. Pozostało: ${remaining}.`
-              : `Gotowe: sprawdzono ${checked} utworów, uzupełniono ${saved} długości.`,
+              ? `Długości utworów: ${resolvedTracks} / ${totalTracks} (${percent}%). W tej sesji sprawdzono ${checked}, znaleziono ${saved}. Pozostało: ${remaining}.`
+              : totalTracks > 0
+                ? `Gotowe: wszystkie ${totalTracks} unikalne utwory mają długość. Pokrycie katalogu: 100%.`
+                : 'Oczekiwanie na pełną historię Last.fm…',
           )
 
           if (remaining === 0 || (result.checked ?? 0) === 0) break
@@ -52,7 +64,11 @@ export function ListeningTimeSyncOnEntry() {
 
         if (cancelled) return
         if (remaining !== 0 && remaining !== null) {
-          setStatus(`Uzupełnianie w toku: sprawdzono ${checked} utworów. Pozostało około ${remaining}; wznowi się przy kolejnym wejściu w statystyki.`)
+          setStatus(
+            waitingForRetry
+              ? `Znaleziono ${resolvedTracks} / ${totalTracks} długości. ${remaining} utworów nadal nie ma metadanych; ponowna próba nastąpi automatycznie po okresie karencji.`
+              : `Uzupełnianie w toku: ${resolvedTracks} / ${totalTracks} utworów. Pozostało ${remaining}; import wznowi się przy kolejnym wejściu w statystyki lub zadaniu serwerowym.`,
+          )
         }
         if (saved > 0) router.refresh()
       } catch (error) {

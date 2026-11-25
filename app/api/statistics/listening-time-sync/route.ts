@@ -8,7 +8,7 @@ export const maxDuration = 30
 export async function POST() {
   try {
     const session = await requireSession()
-    const result = await syncMissingListeningDurations(session, 30)
+    const result = await syncMissingListeningDurations(session, 15)
     return Response.json({ ok: true, ...result })
   } catch (error) {
     console.error('[listening-time] Automatic metadata sync failed.', error)
