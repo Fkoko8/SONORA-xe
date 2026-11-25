@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
-import { cn } from '@/lib/utils'
+import { autoSyncOnVisitAction } from '@/app/actions'\nimport { cn } from '@/lib/utils'
 
 type NavLink = { href: string; label: string; icon: LucideIcon }
 type NavGroup = { label: string; icon: LucideIcon; links: NavLink[] }
