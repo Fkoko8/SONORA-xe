@@ -636,7 +636,7 @@ export async function getSimilarArtists(session: LastfmSession, artist: string, 
 export type SimilarTrack = {
   name: string
   url: string
-  artist: { name: string } | string
+  artist: { name: string; url?: string } | string
   image?: LfImage[]
   match?: number
 }
