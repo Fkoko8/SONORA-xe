@@ -18,7 +18,7 @@ function normalize(value: string | null | undefined) {
 }
 
 function key(artist: string, album: string | null, track: string) {
-  return \`${normalize(artist)}::${normalize(album)}::${normalize(track)}\`
+  return `${normalize(artist)}::${normalize(album)}::${normalize(track)}`
 }
 
 function readDuration(value: unknown): number | null {
@@ -47,7 +47,7 @@ export async function syncMissingListeningDurations(
   const username = session.name
   const cache = await asUserOne<Record<string, unknown>>(username, [
     q(
-      \`select scrobbles from public.lastfm_history_cache where username = $1 limit 1\`,
+      `select scrobbles from public.lastfm_history_cache where username = $1 limit 1`,
       [username],
     ),
   ])
@@ -86,15 +86,15 @@ export async function syncMissingListeningDurations(
 
   const [knownRows] = await asUser(username, [
     q(
-      \`select artist_key, album_key, track_key, duration_ms, checked_at
-       from public.lastfm_track_durations where username = $1\`,
+      `select artist_key, album_key, track_key, duration_ms, checked_at
+       from public.lastfm_track_durations where username = $1`,
       [username],
     ),
   ])
   const now = Date.now()
   const retryAfterMs = 7 * 24 * 60 * 60 * 1000
   const known = new Map<string, { hasDuration: boolean; checkedAt: number }>((knownRows as Record<string, unknown>[]).map((row) => {
-    const id = \`${String(row.artist_key ?? '')}::${String(row.album_key ?? '')}::${String(row.track_key ?? '')}\`
+    const id = `${String(row.artist_key ?? '')}::${String(row.album_key ?? '')}::${String(row.track_key ?? '')}`
     const duration = Number(row.duration_ms ?? 0)
     const checkedAt = new Date(String(row.checked_at ?? '')).getTime()
     return [id, { hasDuration: Number.isFinite(duration) && duration > 0, checkedAt }] as const
@@ -141,7 +141,7 @@ export async function syncMissingListeningDurations(
     }
 
     if (!durationMs && track.album) {
-      const albumKey = \`${normalize(track.artist)}::${normalize(track.album)}\`
+      const albumKey = `${normalize(track.artist)}::${normalize(track.album)}`
       let albumTracks = albumDurations.get(albumKey)
       if (!albumTracks) {
         albumTracks = new Map<string, number>()
@@ -190,7 +190,7 @@ export async function syncMissingListeningDurations(
   if (rows.length > 0) {
     await asUser(username, [
       q(
-        \`insert into public.lastfm_track_durations
+        `insert into public.lastfm_track_durations
            (username, artist_key, album_key, track_key, artist, album, track, duration_ms, source, checked_at)
          select $1, item.artist_key, item.album_key, item.track_key, item.artist, item.album,
                 item.track, item.duration_ms, item.source, now()
@@ -202,7 +202,7 @@ export async function syncMissingListeningDurations(
            duration_ms = coalesce(excluded.duration_ms, public.lastfm_track_durations.duration_ms),
            source = case when excluded.duration_ms is not null then excluded.source
                          else public.lastfm_track_durations.source end,
-           checked_at = now()\`,
+           checked_at = now()`,
         [username, JSON.stringify(rows)],
       ),
     ])
