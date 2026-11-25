@@ -40,6 +40,17 @@ check('the page ceiling leaves the scan resumable', initial.exhausted, false)
 check('the oldest fetched timestamp is retained as the next cursor anchor', initial.minUts, 1)
 check('the newest fetched timestamp is retained', initial.maxUts, 1000)
 
+const withNowPlaying = [
+  ...page(500, 199),
+  { ...track(501), '@attr': { nowplaying: 'true' } },
+]
+const nowPlayingBatch = await collectRecentScrobbleBatch(
+  async () => ({ track: withNowPlaying }),
+  { pageSize: 200, maxPages: 1, knownAfterUts: 0 },
+)
+check('now-playing is excluded from scrobble data', nowPlayingBatch.scrobbles.length, 199)
+check('now-playing does not make a full API page look exhausted', nowPlayingBatch.exhausted, false)
+
 console.log('\n2  incremental scan stops at the previously stored point')
 const incrementalPages = [
   page(1000, 200),
