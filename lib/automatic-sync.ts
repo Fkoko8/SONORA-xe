@@ -1,6 +1,7 @@
 import { getLastfmLink, linkToSession, type LastfmLink } from '@/lib/accounts'
 import { importScrobbledAlbums } from '@/lib/album-match'
 import { sql } from '@/lib/db'
+import { syncMissingListeningDurations } from '@/lib/listening-time-sync'
 import { getSyncState, recordSyncError, syncScrobbles } from '@/lib/scrobbles'
 
 const SYNC_INTERVAL_MS = 55 * 60 * 1000
@@ -15,14 +16,18 @@ export type AutomaticSyncReport = {
   failed: number
   scrobblesAdded: number
   albumsImported: number
+  durationTracksChecked: number
+  durationTracksSaved: number
+  durationTracksRemaining: number
   remainingAccounts: number
   durationMs: number
 }
 
 /**
- * Runs the same incremental sync used by the dashboard for every connected
- * Last.fm account. Only account IDs are read with the owner connection; each
- * encrypted session is then resolved through that account's normal RLS path.
+ * Runs incremental scrobble sync and one bounded duration-metadata batch for
+ * every linked account. Duration backfill is independent of the 55-minute
+ * scrobble sync interval, so it continues on scheduled invocations even when
+ * no new plays have arrived or the user never opens Statistics.
  */
 export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
   const startedAt = Date.now()
@@ -38,6 +43,9 @@ export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
     failed: 0,
     scrobblesAdded: 0,
     albumsImported: 0,
+    durationTracksChecked: 0,
+    durationTracksSaved: 0,
+    durationTracksRemaining: 0,
     remainingAccounts: 0,
     durationMs: 0,
   }
@@ -63,10 +71,23 @@ export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
       continue
     }
 
-    // A revoked, unreadable or disconnected link is not a failed sync.
     if (!link) {
       report.skipped += 1
       continue
+    }
+
+    const session = linkToSession(link)
+
+    // This job must run before the recent-scrobble early return: duration
+    // metadata is a one-time historical backfill, not an hourly sync task.
+    try {
+      const duration = await syncMissingListeningDurations(session, 30)
+      report.durationTracksChecked += duration.checked
+      report.durationTracksSaved += duration.saved
+      report.durationTracksRemaining += duration.remaining
+    } catch (error) {
+      console.error('[lastfm-cron] Listening-time metadata backfill failed.', error)
+      report.failed += 1
     }
 
     try {
@@ -74,10 +95,10 @@ export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
       const lastSyncedAt = state.lastSyncedAt ? Date.parse(state.lastSyncedAt) : Number.NaN
       if (Number.isFinite(lastSyncedAt) && Date.now() - lastSyncedAt < SYNC_INTERVAL_MS) {
         report.skipped += 1
+        report.processed += 1
         continue
       }
 
-      const session = linkToSession(link)
       const sync = await syncScrobbles(session)
       report.scrobblesAdded += sync.inserted
 
