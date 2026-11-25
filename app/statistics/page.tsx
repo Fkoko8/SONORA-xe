@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Activity, BarChart3, Clock, Music4, Star, TrendingUp, Users } from 'lucide-react'
+import { Activity, BarChart3, Clock, Music4, Star, TrendingUp, Trophy, Users } from 'lucide-react'
 
 import {
   ActivityHeatmap,
@@ -21,6 +21,25 @@ export const maxDuration = 60
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat('pl-PL').format(value)
+}
+
+const SCROBBLE_MILESTONES = [
+  1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000,
+]
+
+function getScrobbleMilestone(total: number) {
+  const nextIndex = SCROBBLE_MILESTONES.findIndex((milestone) => milestone > total)
+  const next = nextIndex === -1
+    ? Math.ceil((total + 1) / 1_000_000) * 1_000_000
+    : SCROBBLE_MILESTONES[nextIndex]
+  const previous = nextIndex > 0
+    ? SCROBBLE_MILESTONES[nextIndex - 1]
+    : nextIndex === -1
+      ? next - 1_000_000
+      : 0
+  const progress = Math.min(100, Math.max(0, ((total - previous) / (next - previous)) * 100))
+
+  return { next, previous, progress, remaining: Math.max(0, next - total) }
 }
 
 function formatDuration(ms: number) {
@@ -90,6 +109,7 @@ export default async function StatisticsPage() {
   const { stats, listeningTime, analytics, topArtistsLibrary, topArtistsScrobbled, topAlbums, topTracks, genres, activity, dailyActivity, yearlyActivity, ratingTrend, listenedTrend, mostReturned, longestPostponed, ratingDistribution, highestRated, ratingVsPlays } = data
 
   const estimated = listeningTime.basedOn === 'lastfm-track-metadata'
+  const milestone = getScrobbleMilestone(stats.totalScrobbles)
 
   return (
     <>
@@ -166,6 +186,45 @@ export default async function StatisticsPage() {
             <p className="mt-0.5 text-xs text-muted-foreground">
               oznaczone jako przesłuchane w bibliotece
             </p>
+          </div>
+        </section>
+
+        <section className="mt-6 rounded-2xl border border-border/70 bg-card/50 p-5 backdrop-blur">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Trophy className="size-5" />
+              </div>
+              <div>
+                <p className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+                  Następny kamień milowy
+                </p>
+                <p className="font-display mt-0.5 text-xl font-semibold">
+                  {formatNumber(milestone.next)} scrobble&apos;i
+                </p>
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {formatNumber(milestone.remaining)} do celu
+            </p>
+          </div>
+          <div
+            className="mt-4 h-2 overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-label={`Postęp do ${formatNumber(milestone.next)} scrobble'i`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(milestone.progress)}
+          >
+            <div
+              className="h-full rounded-full bg-primary transition-[width]"
+              style={{ width: `${milestone.progress}%` }}
+            />
+          </div>
+          <div className="mt-2 flex justify-between text-xs text-muted-foreground">
+            <span>{formatNumber(milestone.previous)}</span>
+            <span>{Math.round(milestone.progress)}% ukończone</span>
+            <span>{formatNumber(milestone.next)}</span>
           </div>
         </section>
 
