@@ -561,13 +561,20 @@ export async function getTopAlbums(session: LastfmSession, limit = 12) {
   return data.topalbums.album
 }
 
-export async function getTopTracks(session: LastfmSession, limit = 12) {
+export type LastfmTopPeriod = 'overall' | '7day' | '1month' | '3month' | '6month' | '12month'
+
+export async function getTopTracks(
+  session: LastfmSession,
+  limit = 12,
+  period: LastfmTopPeriod = 'overall',
+) {
   const data = await lastfmRequest<{ toptracks: { track: TopItem<LfTrack>[] } }>(
     'user.getTopTracks',
-    { user: session.name, limit, period: 'overall' },{ ...session, sk: session.sk },
+    { user: session.name, limit, period },{ ...session, sk: session.sk },
   )
   return data.toptracks.track
 }
+
 
 export async function getLovedTracks(session: LastfmSession, limit = 12) {
   // `user.getLovedTracks` answers under `lovedtracks`, not `recenttracks` —
