@@ -24,7 +24,7 @@ function key(artist: string, album: string | null, track: string) {
 export async function syncMissingListeningDurations(
   session: LastfmSession,
   limit = 30,
-): Promise<{ checked: number; saved: number; remaining: number }> {
+): Promise<{ checked: number; saved: number; remaining: number; totalTracks: number; resolvedTracks: number; waitingForRetry: boolean }> {
   const username = session.name
   const cache = await asUserOne<Record<string, unknown>>(username, [
     q(
@@ -33,12 +33,12 @@ export async function syncMissingListeningDurations(
     ),
   ])
 
-  if (!cache?.scrobbles) return { checked: 0, saved: 0, remaining: 0 }
+  if (!cache?.scrobbles) return { checked: 0, saved: 0, remaining: 0, totalTracks: 0, resolvedTracks: 0, waitingForRetry: false }
 
   const payload = typeof cache.scrobbles === 'string'
     ? JSON.parse(cache.scrobbles)
     : cache.scrobbles
-  if (!Array.isArray(payload)) return { checked: 0, saved: 0, remaining: 0 }
+  if (!Array.isArray(payload)) return { checked: 0, saved: 0, remaining: 0, totalTracks: 0, resolvedTracks: 0, waitingForRetry: false }
 
   const scrobbles = payload.filter((item): item is LastfmScrobble => {
     if (!item || typeof item !== 'object') return false
@@ -87,6 +87,8 @@ export async function syncMissingListeningDurations(
       return !Number.isFinite(cached.checkedAt) || now - cached.checkedAt >= retryAfterMs
     })
     .sort((a, b) => b.plays - a.plays || a.artist.localeCompare(b.artist))
+  const totalTracks = counts.size
+  const resolvedBeforeBatch = [...known.values()].filter((entry) => entry.hasDuration).length
   const batch = candidates.slice(0, Math.max(1, Math.min(limit, 30)))
   const rows: Array<{
     artist_key: string
@@ -99,8 +101,12 @@ export async function syncMissingListeningDurations(
     source: string
   }> = []
 
+  // Cache album tracklists within this invocation so several tracks from the
+  // same album do not trigger repeated album.getInfo requests.
+  const albumDurations = new Map<string, Map<string, number>>()
   for (const track of batch) {
     let durationMs: number | null = null
+    let source = 'lastfm-track-info'
     try {
       const response = await lastfmRequest<{
         track?: { duration?: string | number }
@@ -112,9 +118,42 @@ export async function syncMissingListeningDurations(
       const duration = Number(response.track?.duration ?? 0)
       if (Number.isFinite(duration) && duration > 0) durationMs = Math.round(duration)
     } catch (error) {
-      // Store the failed lookup with checked_at; it becomes eligible for retry
-      // after seven days instead of being excluded permanently.
-      console.warn('[listening-time] Could not resolve duration', track.artist, track.track, error)
+      console.warn('[listening-time] Track duration lookup failed', track.artist, track.track, error)
+    }
+
+    // track.getInfo occasionally has no duration. Ask album.getInfo for the
+    // album's own tracklist before marking this item unresolved.
+    if (!durationMs && track.album) {
+      const albumKey = `${normalize(track.artist)}::${normalize(track.album)}`
+      let trackDurations = albumDurations.get(albumKey)
+      if (!trackDurations) {
+        trackDurations = new Map<string, number>()
+        try {
+          const albumInfo = await lastfmRequest<{
+            album?: { tracks?: { track?: Array<{ name?: string; duration?: string | number }> | { name?: string; duration?: string | number } } }
+          }>(
+            'album.getInfo',
+            { artist: track.artist, album: track.album, autocorrect: 1 },
+            { ...session },
+          )
+          const rawTracks = albumInfo.album?.tracks?.track
+          const albumTracks = !rawTracks ? [] : Array.isArray(rawTracks) ? rawTracks : [rawTracks]
+          for (const albumTrack of albumTracks) {
+            const value = Number(albumTrack.duration ?? 0)
+            if (albumTrack.name && Number.isFinite(value) && value > 0) {
+              trackDurations.set(normalize(albumTrack.name), Math.round(value))
+            }
+          }
+        } catch (error) {
+          console.warn('[listening-time] Album tracklist lookup failed', track.artist, track.album, error)
+        }
+        albumDurations.set(albumKey, trackDurations)
+      }
+      const albumDuration = trackDurations.get(normalize(track.track))
+      if (albumDuration) {
+        durationMs = albumDuration
+        source = 'lastfm-album-info'
+      }
     }
 
     rows.push({
@@ -125,7 +164,7 @@ export async function syncMissingListeningDurations(
       album: track.album,
       track: track.track,
       duration_ms: durationMs,
-      source: 'lastfm-track-info',
+      source,
     })
 
     // Keep the bounded batch gentle on Last.fm's API.
@@ -152,9 +191,17 @@ export async function syncMissingListeningDurations(
     ])
   }
 
+  const saved = rows.filter((row) => row.duration_ms !== null).length
+  const unresolved = Math.max(0, totalTracks - resolvedBeforeBatch - saved)
+  const remaining = Math.max(0, unresolved)
+  const waitingForRetry = remaining > 0 && candidates.length <= batch.length
+
   return {
     checked: batch.length,
-    saved: rows.filter((row) => row.duration_ms !== null).length,
-    remaining: Math.max(0, candidates.length - batch.length),
+    saved,
+    remaining,
+    totalTracks,
+    resolvedTracks: Math.min(totalTracks, resolvedBeforeBatch + saved),
+    waitingForRetry,
   }
 }
