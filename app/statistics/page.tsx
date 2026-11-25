@@ -12,6 +12,7 @@ import {
   TrendBarChart,
 } from '@/app/statistics/charts'
 import { AppNav } from '@/components/app-nav'
+import { ListeningTimeSyncOnEntry } from '@/app/statistics/listening-time-sync'
 import { AlbumCover } from '@/components/albums/album-cover'
 import { requireSession } from '@/lib/auth'
 import { getStatistics } from '@/lib/statistics'
@@ -114,6 +115,7 @@ export default async function StatisticsPage() {
   return (
     <>
       <AppNav username={session.name} />
+      <ListeningTimeSyncOnEntry />
       <main className="mx-auto max-w-6xl px-6 py-8">
         <header>
           <h1 className="font-display flex items-center gap-2 text-3xl font-semibold tracking-tight">
