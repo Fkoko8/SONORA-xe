@@ -35,7 +35,6 @@ import {
   credentialsFromEnv,
   getPendingCredentials,
   setPendingCredentials,
-  setSession,
 } from '@/lib/session'
 
 export type ActionState = { error?: string; message?: string }
@@ -137,18 +136,9 @@ export async function completeAuthAction(token: string): Promise<void> {
     redirect('/connect?error=Nie udało się zapisać połączenia z Last.fm')
   }
 
-  await setSession({
-    ...session,
-    name: lastfmUsername,
-    realname: user?.realname,
-    url: user?.url,
-    playcount: Number(user?.playcount ?? 0),
-    registered: Number(user?.registered?.unixtime ?? 0),
-    // The largest image Last.fm actually returned, not a fixed array index:
-    // index 3 is null whenever the entry lacks that exact size.
-    avatar: pickLargestImage(user?.image) ?? undefined,
-  })
-
+  // The link now contains the encrypted session key; clear any legacy
+  // cookie-based session and the temporary credential handoff.
+  await clearSession()
   redirect('/dashboard')
 }
 
