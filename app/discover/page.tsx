@@ -363,7 +363,13 @@ export default async function DiscoverPage({
         const current = artistScores.get(key)
         const score = Number(track.match ?? 0) || 0.1
         if (current) current.score += score
-        else artistScores.set(key, { name, url: track.url, image: track.image, score })
+        else {
+          const artistUrl = typeof track.artist === 'object' && track.artist !== null &&
+            'url' in track.artist && typeof track.artist.url === 'string'
+            ? track.artist.url
+            : `https://www.last.fm/music/${encodeURIComponent(name)}`
+          artistScores.set(key, { name, url: artistUrl, image: track.image, score })
+        }
       }
     })
     const knownArtists = new Set((await safe(getTopArtists(session, 100), [])).map((artist) => artist.name.toLocaleLowerCase()))
