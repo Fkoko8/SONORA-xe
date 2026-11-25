@@ -413,7 +413,7 @@ export async function linkScrobbles(username: string, albumId?: string) {
 export async function getScrobbledAlbumKeys(username: string): Promise<Set<string>> {
   const [rows] = await asUser(username, [
     q(
-      `select distinct lower(trim(artist)) || '::' || lower(trim(album)) as album_key
+      `select distinct lower(trim(album)) || '::' || lower(trim(artist)) as album_key
        from public.scrobbles
        where username = $1 and nullif(trim(album), '') is not null`,
       [username],
