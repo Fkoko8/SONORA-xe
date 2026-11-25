@@ -40,6 +40,7 @@ export async function registerAction(
 
   try {
     await startAccountSession(account.id)
+    await clearSession()
   } catch (error) {
     console.error('[auth] could not start a session for a new account', error)
     return { error: 'Konto utworzone, ale nie udało się zalogować. Spróbuj zalogować się.' }
@@ -66,6 +67,7 @@ export async function loginAction(
 
   try {
     await startAccountSession(account.id)
+    await clearSession()
   } catch (error) {
     console.error('[auth] could not start a session', error)
     return { error: 'Nie udało się zapisać sesji. Spróbuj ponownie.' }
