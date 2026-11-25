@@ -11,7 +11,7 @@ import {
   RatingVsPlaysChart,
   TrendBarChart,
 } from '@/app/statistics/charts'
-import { AppNav } from '@/components/app-nav'
+import { AppNav } from '@/components/app-nav'\nimport { ListeningTimeSyncOnEntry } from '@/app/statistics/listening-time-sync'
 import { AlbumCover } from '@/components/albums/album-cover'
 import { requireSession } from '@/lib/auth'
 import { getStatistics } from '@/lib/statistics'
