@@ -22,7 +22,11 @@
     "listening:backfill": "node scripts/backfill-listening-time.mjs",
     "typecheck": "tsc -b --noEmit",
     "test:analytics-core": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-analytics-core.mjs",
-    "test:discovery": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-discovery-analytics.mjs"
+    "test:discovery": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-discovery-analytics.mjs",
+    "test:diversity": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-diversity-eddington.mjs",
+    "test:patterns": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-patterns-anomalies.mjs",
+    "test:recap": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-annual-recap.mjs",
+    "test:analytics:all": "pnpm test:analytics && pnpm test:analytics-core && pnpm test:discovery && pnpm test:diversity && pnpm test:patterns && pnpm test:recap"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

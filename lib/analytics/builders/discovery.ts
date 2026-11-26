@@ -1,4 +1,4 @@
-import { dateToOrdinal, getZonedDateParts, monthKey, ordinalToDate } from '../core/date-utils.ts'
+import { dateToOrdinal, getZonedDateParts, monthKey } from '../core/date-utils.ts'
 import { normalizeMetadata } from '../core/normalize.ts'
 import type { AnalyticsScrobble, HistoryCoverage } from '../core/types.ts'
 
@@ -126,9 +126,7 @@ export function buildDiscoveryAnalytics(
     })
     .sort((a, b) => a.firstScrobbleAt - b.firstScrobbleAt)
 
-  const firstMonth = artists.length
-    ? monthKey(dateToOrdinal(artists[0].firstScrobbleDate) * 86_400_000, timeZone)
-    : null
+  const firstMonth = artists.length ? artists[0].firstScrobbleDate.slice(0, 7) : null
   const currentMonth = monthKey(now, timeZone)
   const monthKeys: string[] = []
 

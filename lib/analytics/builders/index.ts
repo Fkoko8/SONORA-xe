@@ -1,1 +1,6 @@
-export * from './discovery'
+export * from './discovery.ts'
+export * from './diversity.ts'
+export * from './eddington.ts'
+export * from './punchcard.ts'
+export * from './anomaly.ts'
+export * from './recap.ts'
