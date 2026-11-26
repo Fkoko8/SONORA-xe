@@ -9,9 +9,6 @@ import {
   getArtistTopAlbums,
   getSimilarTracks,
   getTagTopAlbums,
-  getTopArtists,
-  getTopAlbums,
-  getTopTracks,
   searchAlbum,
   searchArtist,
   searchTrack,
@@ -33,6 +30,7 @@ import {
 } from '@/lib/catalog'
 import { searchReleaseGroups } from '@/lib/musicbrainz'
 import { getScrobbledAlbumKeys } from '@/lib/scrobbles'
+import { getDiscoverySeedTracks } from '@/lib/discovery-engine'
 
 export const dynamic = 'force-dynamic'
 
@@ -163,34 +161,13 @@ async function matchToCatalog(
  * recently. A one-month window makes suggestions evolve with current listening;
  * all-time tracks are only used to fill gaps for newer or sparse accounts.
  */
-async function loadTrackDrivenArtists(session: LastfmSession, limit = 12) {
-  const recentTracks = await safe(getTopTracks(session, 20, '1month'), [])
-  const seeds = recentTracks.slice(0, 10)
-  const seedKeys = new Set(seeds.map((track) =>
-    `${(extractArtistName(track) ?? '').trim().toLocaleLowerCase()}::${track.name.trim().toLocaleLowerCase()}`,
-  ))
-
-  // Fill only missing seed slots with all-time favorites; recent listening
-  // remains first and therefore carries the strongest influence.
-  if (seeds.length < 8) {
-    const allTimeTracks = await safe(getTopTracks(session, 16, 'overall'), [])
-    for (const track of allTimeTracks) {
-      const key = `${(extractArtistName(track) ?? '').trim().toLocaleLowerCase()}::${track.name.trim().toLocaleLowerCase()}`
-      if (!seedKeys.has(key)) {
-        seeds.push(track)
-        seedKeys.add(key)
-      }
-      if (seeds.length >= 8) break
-    }
-  }
-
+async function loadTrackDrivenArtists(session: LastfmSession, username: string, limit = 12) {
+  const seeds = await safe(getDiscoverySeedTracks(username, 80), [])
+  const selectedSeeds = seeds.slice(0, 12)
   const similarBySeed = await Promise.all(
-    seeds.map((track) => {
-      const artist = extractArtistName(track)
-      return artist
-        ? safe(getSimilarTracks(session, artist, track.name, 8), [])
-        : Promise.resolve([])
-    }),
+    selectedSeeds.map((seed) =>
+      safe(getSimilarTracks(session, seed.artist, seed.track, 8), []),
+    ),
   )
 
   const scores = new Map<string, {
@@ -198,11 +175,10 @@ async function loadTrackDrivenArtists(session: LastfmSession, limit = 12) {
     url: string
     image?: LfImage[]
     score: number
+    supportingSeeds: number
   }>()
 
   similarBySeed.forEach((tracks, index) => {
-    // Count each suggested artist once per seed track (using its strongest
-    // matching track), then combine evidence across the user's seed tracks.
     const bestForSeed = new Map<string, {
       name: string
       url: string
@@ -227,49 +203,42 @@ async function loadTrackDrivenArtists(session: LastfmSession, limit = 12) {
         : 0.1
       const current = bestForSeed.get(key)
       if (!current || match > current.match) {
-        bestForSeed.set(key, {
-          name,
-          url: artistUrl,
-          image: track.image,
-          match,
-        })
+        bestForSeed.set(key, { name, url: artistUrl, image: track.image, match })
       }
     }
 
-    const playcount = Math.max(1, Number(seeds[index]?.playcount ?? 1) || 1)
-    const listeningWeight = 1 + Math.log2(playcount)
+    const seed = selectedSeeds[index]
     for (const [key, artist] of bestForSeed) {
       const current = scores.get(key)
-      const weightedMatch = artist.match * listeningWeight
-      if (current) current.score += weightedMatch
-      else scores.set(key, {
-        name: artist.name,
-        url: artist.url,
-        image: artist.image,
-        score: weightedMatch,
-      })
+      const weightedMatch = artist.match * seed.weight
+      if (current) {
+        current.score += weightedMatch
+        current.supportingSeeds += 1
+      } else {
+        scores.set(key, {
+          name: artist.name,
+          url: artist.url,
+          image: artist.image,
+          score: weightedMatch,
+          supportingSeeds: 1,
+        })
+      }
     }
   })
 
-  const [knownArtists] = await Promise.all([
-    safe(getTopArtists(session, 100), []),
-  ])
-  const excluded = new Set([
-    ...knownArtists.map((artist) => artist.name),
-    ...seeds.map((track) => extractArtistName(track) ?? ''),
-  ].map((name) => name.trim().toLocaleLowerCase()).filter(Boolean))
-
+  const excluded = new Set(
+    selectedSeeds.map((seed) => seed.artist.trim().toLocaleLowerCase()).filter(Boolean),
+  )
   const artists = [...scores.entries()]
     .filter(([key]) => !excluded.has(key))
     .map(([, artist]) => artist)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
     .slice(0, limit)
 
   return {
-    basedOn: seeds.slice(0, 5).map((track) =>
-      `${track.name} — ${extractArtistName(track) ?? 'Nieznany wykonawca'}`,
-    ),
+    basedOn: selectedSeeds.slice(0, 5).map((seed) => `${seed.track} — ${seed.artist}`),
     artists,
+    historySeeds: seeds.length,
   }
 }
 
@@ -279,9 +248,8 @@ async function loadTrackDrivenArtists(session: LastfmSession, limit = 12) {
  * Last.fm top-album history are left out.
  */
 async function loadRecommended(session: LastfmSession, username: string) {
-  const [discovery, alreadyPlayedAlbums, scrobbledAlbumKeys] = await Promise.all([
-    loadTrackDrivenArtists(session, 8),
-    safe(getTopAlbums(session, 100), []),
+  const [discovery, scrobbledAlbumKeys] = await Promise.all([
+    loadTrackDrivenArtists(session, username, 8),
     safe(getScrobbledAlbumKeys(username), new Set<string>()),
   ])
 
@@ -290,9 +258,6 @@ async function loadRecommended(session: LastfmSession, username: string) {
   )
   const playedAlbumKeys = new Set([
     ...scrobbledAlbumKeys,
-    ...alreadyPlayedAlbums.map((album) =>
-      `${album.name.trim().toLocaleLowerCase()}::${(extractArtistName(album) ?? '').trim().toLocaleLowerCase()}`,
-    ),
   ])
   const candidates = albumsByArtist.flatMap((albums, index) => {
     const artist = discovery.artists[index]
@@ -306,9 +271,19 @@ async function loadRecommended(session: LastfmSession, username: string) {
   )
 
   const { albums } = await matchToCatalog(username, dedupe(candidates).slice(0, 32))
+  const artistScores = new Map(discovery.artists.map((artist) => [artist.name.toLocaleLowerCase(), artist.score]))
+  const rankedAlbums = albums
+    .filter((album) => !album.inLibrary)
+    .map((album) => ({
+      ...album,
+      recommendationScore: artistScores.get(album.artist.toLocaleLowerCase()) ?? 0,
+    }))
+    .sort((a, b) => b.recommendationScore - a.recommendationScore)
+    .slice(0, 12)
   return {
     basedOn: discovery.basedOn,
-    albums: albums.filter((album) => !album.inLibrary).slice(0, 12),
+    albums: rankedAlbums,
+    historySeeds: discovery.historySeeds,
   }
 }
 
@@ -399,7 +374,7 @@ export default async function DiscoverPage({
   let similarBasedOn: string[] = []
 
   if (view === 'similar') {
-    const discovery = await loadTrackDrivenArtists(session, 12)
+    const discovery = await loadTrackDrivenArtists(session, session.name, 12)
     similarBasedOn = discovery.basedOn
     const portraits = await getArtistImages(
       discovery.artists.map((artist) => artist.name),
@@ -414,7 +389,7 @@ export default async function DiscoverPage({
   }
 
   /* --- recommendations -------------------------------------------------- */
-  let recommended: Awaited<ReturnType<typeof loadRecommended>> = { basedOn: [], albums: [] }
+  let recommended: Awaited<ReturnType<typeof loadRecommended>> = { basedOn: [], albums: [], historySeeds: 0 }
   if (view === 'recommended') {
     recommended = await loadRecommended(session, session.name)
   }
@@ -509,7 +484,7 @@ export default async function DiscoverPage({
             Odkrywaj
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Propozycje zmieniają się wraz z Twoimi odsłuchami z ostatnich 30 dni. SONORA szuka podobnych utworów i wykonawców, a następnie dobiera albumy ze wspólnego katalogu.
+            Propozycje wynikają z lokalnej historii scrobble’i. SONORA łączy długoterminowe ulubione utwory z aktualnością odsłuchów, a albumy dobiera ze wspólnego katalogu.
           </p>
         </header>
 
@@ -583,12 +558,12 @@ export default async function DiscoverPage({
         {view === 'recommended' ? (
           <section className="mt-8">
             <h2 className="font-display text-lg font-semibold tracking-tight">
-              Albumy inspirowane Twoimi ostatnimi odsłuchami
+              Albumy dopasowane do Twojego profilu gustu
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {recommended.basedOn.length > 0
-                ? `Na podstawie utworów słuchanych w ostatnich 30 dniach: ${recommended.basedOn.join(', ')}`
-                : 'Brak danych z ostatnich 30 dni — uzupełniamy je ulubionymi utworami z całej historii.'}
+                ? `Profil z ${recommended.historySeeds} utworów z historii. Przykładowe sygnały: ${recommended.basedOn.join(', ')}`
+                : 'Brak lokalnej historii scrobble’i — zsynchronizuj Last.fm, aby zbudować profil gustu.'}
             </p>
 
             {recommended.albums.length === 0 ? (
