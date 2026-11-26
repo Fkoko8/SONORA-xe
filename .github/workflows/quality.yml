@@ -9,10 +9,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: sonora-staging-deploy
-  cancel-in-progress: false
-
 jobs:
   typecheck-and-analytics:
     runs-on: ubuntu-latest
