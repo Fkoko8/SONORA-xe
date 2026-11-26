@@ -5,10 +5,17 @@
 export type RateLimitStatus = { allowed: boolean; retryAfterMs: number; remaining: number }
 export class SlidingWindowRateLimiter {
   private readonly attempts = new Map<string, number[]>()
-  constructor(private readonly maxAttempts: number, private readonly windowMs: number, private readonly maxKeys = 10_000) {
+  private readonly maxAttempts: number
+  private readonly windowMs: number
+  private readonly maxKeys: number
+
+  constructor(maxAttempts: number, windowMs: number, maxKeys = 10_000) {
     if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || !Number.isFinite(windowMs) || windowMs < 1) {
       throw new RangeError('Rate limit parameters must be positive')
     }
+    this.maxAttempts = maxAttempts
+    this.windowMs = windowMs
+    this.maxKeys = maxKeys
   }
   check(key: string, now = Date.now()): RateLimitStatus {
     const active = this.activeAttempts(key, now)
