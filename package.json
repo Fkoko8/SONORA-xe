@@ -21,7 +21,8 @@
     "match:lastfm": "node scripts/match-lastfm.mjs",
     "listening:backfill": "node scripts/backfill-listening-time.mjs",
     "typecheck": "tsc -b --noEmit",
-    "test:analytics-core": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-analytics-core.mjs"
+    "test:analytics-core": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-analytics-core.mjs",
+    "test:discovery": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-discovery-analytics.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
