@@ -1,5 +1,5 @@
-import { dateToOrdinal, getZonedDateParts } from '../core/date-utils'
-import type { AnalyticsScrobble } from '../core/types'
+import { dateToOrdinal, getZonedDateParts } from '../core/date-utils.ts'
+import type { AnalyticsScrobble } from '../core/types.ts'
 
 export type EddingtonNumber = {
   value: number
@@ -19,7 +19,7 @@ export function buildEddingtonNumber(
   const counts = new Map<string, number>()
 
   for (const scrobble of input) {
-    if (!scrobble || !Number.isFinite(scrobble.uts) || scrobble.uts <= 0) continue
+    if (!scrobble || typeof scrobble.artist !== 'string' || !scrobble.artist.trim() || !Number.isFinite(scrobble.uts) || scrobble.uts <= 0) continue
     const date = getZonedDateParts(scrobble.uts * 1000, timeZone).date
     counts.set(date, (counts.get(date) ?? 0) + 1)
   }
