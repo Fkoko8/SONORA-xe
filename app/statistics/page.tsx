@@ -13,6 +13,7 @@ import {
 } from '@/app/statistics/charts'
 import { AppNav } from '@/components/app-nav'
 import { ListeningTimeSyncOnEntry } from '@/app/statistics/listening-time-sync'
+import { ListeningInsights } from '@/app/statistics/insights'
 import { AlbumCover } from '@/components/albums/album-cover'
 import { requireSession } from '@/lib/auth'
 import { getStatistics } from '@/lib/statistics'
@@ -107,7 +108,7 @@ export default async function StatisticsPage() {
     )
   }
 
-  const { stats, listeningTime, analytics, topArtistsLibrary, topArtistsScrobbled, topAlbums, topTracks, genres, activity, dailyActivity, yearlyActivity, ratingTrend, listenedTrend, mostReturned, longestPostponed, ratingDistribution, highestRated, ratingVsPlays } = data
+  const { stats, listeningTime, analytics, topArtistsLibrary, topArtistsScrobbled, topAlbums, topTracks, genres, activity, dailyActivity, yearlyActivity, ratingTrend, listenedTrend, mostReturned, longestPostponed, ratingDistribution, highestRated, ratingVsPlays, discovery, diversity, eddington, punchcard, anomalies } = data
 
   const estimated = listeningTime.basedOn === 'lastfm-track-metadata'
   const milestone = getScrobbleMilestone(stats.totalScrobbles)
@@ -615,6 +616,14 @@ export default async function StatisticsPage() {
             )}
           </Panel>
         </div>
+        <ListeningInsights
+          discovery={discovery}
+          diversity={diversity}
+          eddington={eddington}
+          punchcard={punchcard}
+          anomalies={anomalies}
+        />
+
       </main>
     </>
   )
