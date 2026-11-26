@@ -48,7 +48,7 @@ export async function saveCredentials(
   if (!updatedBy.trim()) throw new Error('A Last.fm username is required to own API credentials.')
   await asUser(updatedBy, [
     q(
-      `insert into public.app_settings (id, api_key, api_secret_encrypted, updated_by)
+      `insert into public.app_settings as current_settings (id, api_key, api_secret_encrypted, updated_by)
        values ($1, $2, $3, $4)
        on conflict (id) do update set
          api_key = excluded.api_key,

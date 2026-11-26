@@ -119,7 +119,10 @@ export async function completeAuthAction(token: string): Promise<void> {
     redirect('/connect?error=Last.fm nie zwrócił nazwy konta')
   }
 
-  if (pendingCredentials) {
+  const hasEnvironmentCredentials = Boolean(
+    process.env.LASTFM_API_KEY && process.env.LASTFM_API_SECRET,
+  )
+  if (pendingCredentials && !hasEnvironmentCredentials) {
     await markCredentialsOwner(lastfmUsername).catch(() => {})
     await saveCredentials(pendingCredentials, lastfmUsername).catch((error) => {
       console.warn('[lastfm] credentials were not changed; an existing owner may control them.', error)
