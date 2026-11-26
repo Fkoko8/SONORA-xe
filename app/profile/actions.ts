@@ -6,7 +6,7 @@ import { z } from 'zod'
 
 import { authenticate, changePassword, endAccountSession, getLastfmLink } from '@/lib/accounts'
 import { clearCredentials, saveCredentials } from '@/lib/app-settings'
-import { requireAccount } from '@/lib/auth'
+import { requireAccount, requireSession } from '@/lib/auth'
 import { asAccount, q } from '@/lib/db'
 import { clearSession } from '@/lib/session'
 
@@ -48,7 +48,7 @@ export async function saveCredentialsAction(
   _prev: ProfileState,
   formData: FormData,
 ): Promise<ProfileState> {
-  await requireAccount()
+  const session = await requireSession()
 
   const parsed = credentialsSchema.safeParse({
     apiKey: String(formData.get('apiKey') ?? ''),
@@ -60,7 +60,7 @@ export async function saveCredentialsAction(
   }
 
   try {
-    await saveCredentials(parsed.data)
+    await saveCredentials(parsed.data, session.name)
   } catch (error) {
     return {
       error:
@@ -79,10 +79,10 @@ export async function clearCredentialsAction(
   _prev: ProfileState,
   _formData: FormData,
 ): Promise<ProfileState> {
-  await requireAccount()
+  const session = await requireSession()
 
   try {
-    await clearCredentials()
+    await clearCredentials(session.name)
   } catch (error) {
     return { error: error instanceof Error ? error.message : 'Nie udało się usunąć kluczy.' }
   }
@@ -133,13 +133,14 @@ export async function deleteAccountAction(
       // `app.username`, the account tables see `app.account_id`.
       await asAccount(account.id, username, [
         q(`delete from public.album_events where username = $1`, [username]),
+        q(`delete from public.library_albums where username = $1`, [username]),
         q(`delete from public.collection_items where username = $1`, [username]),
         q(`delete from public.collections where username = $1`, [username]),
         q(`delete from public.roulette_draws where username = $1`, [username]),
         q(`delete from public.scrobbles where username = $1`, [username]),
+        q(`delete from public.lastfm_history_cache where username = $1`, [username]),
         q(`delete from public.lastfm_track_durations where username = $1`, [username]),
         q(`delete from public.album_tracks where username = $1`, [username]),
-        q(`delete from public.albums where username = $1`, [username]),
         q(`delete from public.sync_history where username = $1`, [username]),
         q(`delete from public.sync_state where username = $1`, [username]),
         q(`delete from public.preferences where username = $1`, [username]),

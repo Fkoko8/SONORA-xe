@@ -42,7 +42,7 @@ export default async function ProfilePage() {
     getUserInfo(session).catch(() => null),
     getLibraryStats(session.name, { includeScrobbles: false }).catch(() => null),
     getSyncState(session.name).catch(() => null),
-    getStoredCredentials().catch(() => ({ apiKey: null, updatedAt: null, updatedBy: null })),
+    getStoredCredentials(session.name).catch(() => ({ apiKey: null, updatedAt: null, updatedBy: null })),
     resolveCredentials(),
     getLastfmLink(account.id).catch(() => null),
     getLastfmLinkState(account.id).catch(() => ({ state: 'none' }) as const),

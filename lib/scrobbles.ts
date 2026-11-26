@@ -427,14 +427,18 @@ export async function getScrobbledAlbumKeys(username: string): Promise<Set<strin
 export type ListeningActivityPoint = { month: string; scrobbles: number }
 
 export async function getMonthlyActivity(username: string, months = 12) {
+  const boundedMonths = Math.min(Math.max(Math.trunc(months), 1), 120)
   const [rows] = await asUser(username, [
     q(
-      `select to_char(to_timestamp(uts) at time zone 'UTC', 'YYYY-MM') as month,
+      `select to_char(to_timestamp(uts) at time zone 'Europe/Warsaw', 'YYYY-MM') as month,
               count(*)::int as scrobbles
        from public.scrobbles
-       where uts >= extract(epoch from (now() - ($1 || ' months')::interval))::bigint
+       where uts >= extract(epoch from (
+         ((now() at time zone 'Europe/Warsaw') - ($1::int * interval '1 month'))
+         at time zone 'Europe/Warsaw'
+       ))::bigint
        group by month order by month asc`,
-      [String(months)],
+      [boundedMonths],
     ),
   ])
   return (rows as Record<string, unknown>[]).map((row) => ({
@@ -445,25 +449,30 @@ export async function getMonthlyActivity(username: string, months = 12) {
 
 export type DailyActivityPoint = { day: string; scrobbles: number }
 
-/** Scrobble counts per day for the last `days` days (local timezone). */
+/** Scrobble counts per day for the last `days` days in Europe/Warsaw. */
 export async function getDailyActivity(username: string, days = 30) {
+  const boundedDays = Math.min(Math.max(Math.trunc(days), 1), 366)
   const [rows] = await asUser(username, [
     q(
       `with bounds as (
-         select (current_date - ($1 || ' days')::interval)::date as start
+         select
+           ((now() at time zone 'Europe/Warsaw')::date - ($1::int - 1)) as start_day,
+           (now() at time zone 'Europe/Warsaw')::date as end_day
        ), series as (
-         select generate_series(start, current_date, interval '1 day')::date as day
+         select generate_series(start_day, end_day, interval '1 day')::date as day
          from bounds
        ), counts as (
-         select (to_timestamp(uts) at time zone 'UTC')::date as day, count(*)::int as n
-         from public.scrobbles
-         where uts >= extract(epoch from (current_date - ($1 || ' days')::interval))::bigint
+         select (to_timestamp(s.uts) at time zone 'Europe/Warsaw')::date as day,
+                count(*)::int as n
+         from public.scrobbles s
+         cross join bounds b
+         where s.uts >= extract(epoch from (b.start_day::timestamp at time zone 'Europe/Warsaw'))::bigint
          group by 1
        )
        select to_char(s.day, 'MM-DD') as day, coalesce(c.n, 0)::int as scrobbles
        from series s left join counts c on c.day = s.day
        order by s.day asc`,
-      [String(days)],
+      [boundedDays],
     ),
   ])
   return (rows as Record<string, unknown>[]).map((row) => ({
@@ -474,11 +483,11 @@ export async function getDailyActivity(username: string, days = 30) {
 
 export type YearlyActivityPoint = { year: string; scrobbles: number }
 
-/** All-time scrobble counts grouped by year. */
+/** All-time scrobble counts grouped by year in Europe/Warsaw. */
 export async function getYearlyActivity(username: string) {
   const [rows] = await asUser(username, [
     q(
-      `select to_char(to_timestamp(uts) at time zone 'UTC', 'YYYY') as year,
+      `select to_char(to_timestamp(uts) at time zone 'Europe/Warsaw', 'YYYY') as year,
               count(*)::int as scrobbles
        from public.scrobbles
        group by year order by year asc`,

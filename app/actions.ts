@@ -13,6 +13,7 @@ import { signOutAction } from '@/app/login/actions'
 import { requireSession } from '@/lib/auth'
 import { getRecentScrobbles, getSyncState, recordSyncError, syncScrobbles } from '@/lib/scrobbles'
 import { getRecentDraws } from '@/lib/roulette'
+import { singleFlight } from '@/lib/sync-lock'
 
 import {
   LastfmError,
@@ -60,16 +61,8 @@ export async function startAuthAction(
     return { error: 'Klucze Last.fm mają dokładnie 32 znaki. Sprawdź, czy nie wkleiłeś dodatkowej spacji.' }
   }
 
-  // Remembering the credentials here is what removes the form from every
-  // later visit — including on a deployment where no environment variables
-  // are configured.
-  try {
-    await saveCredentials({ apiKey, apiSecret })
-  } catch (error) {
-    // A missing SESSION_SECRET or database must not block the sign-in itself.
-    console.error('[sonora] could not persist Last.fm credentials', error)
-  }
-
+  // Keep user-entered credentials in the short-lived auth handoff only. They
+  // become shared instance credentials only after Last.fm confirms the user.
   await setPendingCredentials({ apiKey, apiSecret })
   redirect(authUrl(apiKey, `${await appUrl()}/api/lastfm/callback`))
 }
@@ -106,7 +99,8 @@ export async function completeAuthAction(token: string): Promise<void> {
   const account = await getAccountSession()
   if (!account) redirect('/login')
 
-  const credentials = (await getPendingCredentials()) ?? credentialsFromEnv()
+  const pendingCredentials = await getPendingCredentials()
+  const credentials = pendingCredentials ?? credentialsFromEnv()
   if (!credentials) redirect('/connect?error=missing_credentials')
 
   let sk: string
@@ -125,7 +119,15 @@ export async function completeAuthAction(token: string): Promise<void> {
     redirect('/connect?error=Last.fm nie zwrócił nazwy konta')
   }
 
-  await markCredentialsOwner(lastfmUsername).catch(() => {})
+  const hasEnvironmentCredentials = Boolean(
+    process.env.LASTFM_API_KEY && process.env.LASTFM_API_SECRET,
+  )
+  if (pendingCredentials && !hasEnvironmentCredentials) {
+    await markCredentialsOwner(lastfmUsername).catch(() => {})
+    await saveCredentials(pendingCredentials, lastfmUsername).catch((error) => {
+      console.warn('[lastfm] credentials were not changed; an existing owner may control them.', error)
+    })
+  }
 
   // Storing the session key is what makes this a one-time step: from here on,
   // signing in to SONORA restores Last.fm access without leaving the app.
@@ -251,60 +253,42 @@ export async function syncNowAction(
   _formData: FormData,
 ): Promise<SyncActionState> {
   const session = await requireSession()
-
-  try {
-    const user = await getUserInfo(session).catch(() => null)
-    const result = await syncScrobbles(session, Number(user?.playcount ?? 0) || undefined)
-    let albumImport: Awaited<ReturnType<typeof importScrobbledAlbums>> | null = null
-    let albumImportError: string | null = null
+  return singleFlight(`lastfm-sync:${session.name}`, async () => {
     try {
-      // Keep the interactive sync bounded; Settings can drain older history in
-      // larger batches while new scrobbles continue to import automatically.
-      albumImport = await importScrobbledAlbums(session.name, session, { limit: 3 })
+      const user = await getUserInfo(session).catch(() => null)
+      const result = await syncScrobbles(session, Number(user?.playcount ?? 0) || undefined)
+      let albumImport: Awaited<ReturnType<typeof importScrobbledAlbums>> | null = null
+      let albumImportError: string | null = null
+      try {
+        albumImport = await importScrobbledAlbums(session.name, session, { limit: 3 })
+      } catch (error) {
+        albumImportError = messageFor(error)
+        console.error('[lastfm] scrobbled album import failed', error)
+      }
+      for (const path of ['/dashboard', '/statistics', '/library', '/played', '/unplayed', '/roulette', '/journey', '/settings']) {
+        revalidatePath(path)
+      }
+      const messages = [
+        result.inserted === 0
+          ? 'Brak nowych scrobble\'i.'
+          : `Zsynchronizowano ${result.inserted} nowych scrobble\'i (powiązano ${result.linked} albumów).`,
+      ]
+      if (albumImport && albumImport.scanned > 0) {
+        messages.push(`Dodano ${albumImport.catalogAdded} albumów do katalogu i ${albumImport.libraryAdded} do biblioteki.`)
+        if (albumImport.metadataMissing > 0) messages.push(`${albumImport.metadataMissing} albumów dodano bez metadanych Last.fm.`)
+        if (albumImport.failed > 0) messages.push(`${albumImport.failed} albumów zostawiono do ponowienia.`)
+      }
+      if (albumImport && albumImport.remaining > 0) {
+        messages.push(`W historii czeka jeszcze ${albumImport.remaining} albumów — synchronizuj ponownie, aby kontynuować.`)
+      }
+      if (albumImportError) messages.push(`Import albumów nie powiódł się: ${albumImportError}`)
+      return { message: messages.join(' ') }
     } catch (error) {
-      albumImportError = messageFor(error)
-      console.error('[lastfm] scrobbled album import failed', error)
+      const message = messageFor(error)
+      await recordSyncError(session.name, message).catch(() => {})
+      return { error: `Synchronizacja nie powiodła się: ${message}` }
     }
-
-    revalidatePath('/dashboard')
-    revalidatePath('/statistics')
-    revalidatePath('/library')
-    revalidatePath('/played')
-    revalidatePath('/unplayed')
-    revalidatePath('/roulette')
-    revalidatePath('/journey')
-    revalidatePath('/settings')
-
-    const messages = [
-      result.inserted === 0
-        ? 'Brak nowych scrobble\'i.'
-        : `Zsynchronizowano ${result.inserted} nowych scrobble\'i (powiązano ${result.linked} albumów).`,
-    ]
-    if (albumImport && albumImport.scanned > 0) {
-      messages.push(
-        `Dodano ${albumImport.catalogAdded} albumów do katalogu i ${albumImport.libraryAdded} do biblioteki.`,
-      )
-      if (albumImport.metadataMissing > 0) {
-        messages.push(`${albumImport.metadataMissing} albumów dodano bez metadanych Last.fm.`)
-      }
-      if (albumImport.failed > 0) {
-        messages.push(`${albumImport.failed} albumów zostawiono do ponowienia.`)
-      }
-    }
-    if (albumImport && albumImport.remaining > 0) {
-      messages.push(`W historii czeka jeszcze ${albumImport.remaining} albumów — synchronizuj ponownie, aby kontynuować.`)
-    }
-    if (albumImportError) messages.push(`Import albumów nie powiódł się: ${albumImportError}`)
-    return { message: messages.join(' ') }
-  } catch (error) {
-    const message = messageFor(error)
-    try {
-      await recordSyncError(session.name, message)
-    } catch {
-      // Reporting the sync failure must not itself throw.
-    }
-    return { error: `Synchronizacja nie powiodła się: ${message}` }
-  }
+  })
 }
 
 /* ------------------------------------------------------------------ */
@@ -418,30 +402,25 @@ export async function searchAction(
  */
 export async function autoSyncOnVisitAction(): Promise<void> {
   const session = await requireSession()
-  const state = await getSyncState(session.name)
-  const lastSyncedAt = state.lastSyncedAt ? Date.parse(state.lastSyncedAt) : Number.NaN
-
-  if (Number.isFinite(lastSyncedAt) && Date.now() - lastSyncedAt < 55 * 60 * 1000) {
-    return
-  }
-
-  try {
-    const user = await getUserInfo(session).catch(() => null)
-    await syncScrobbles(session, Number(user?.playcount ?? 0) || undefined)
-
+  await singleFlight(`lastfm-sync:${session.name}`, async () => {
+    const state = await getSyncState(session.name)
+    const lastSyncedAt = state.lastSyncedAt ? Date.parse(state.lastSyncedAt) : Number.NaN
+    if (Number.isFinite(lastSyncedAt) && Date.now() - lastSyncedAt < 55 * 60 * 1000) return
     try {
-      await importScrobbledAlbums(session.name, session, { limit: 3 })
+      const user = await getUserInfo(session).catch(() => null)
+      await syncScrobbles(session, Number(user?.playcount ?? 0) || undefined)
+      try {
+        await importScrobbledAlbums(session.name, session, { limit: 3 })
+      } catch (error) {
+        console.error('[lastfm-auto-sync] Album import failed.', error)
+      }
+      for (const path of ['/dashboard', '/statistics', '/library', '/played', '/unplayed', '/roulette', '/journey', '/settings']) {
+        revalidatePath(path)
+      }
     } catch (error) {
-      console.error('[lastfm-auto-sync] Album import failed.', error)
+      const message = messageFor(error)
+      await recordSyncError(session.name, message).catch(() => {})
+      console.error('[lastfm-auto-sync] Visit-triggered sync failed.', error)
     }
-
-    for (const path of [
-      '/dashboard', '/statistics', '/library', '/played', '/unplayed',
-      '/roulette', '/journey', '/settings',
-    ]) revalidatePath(path)
-  } catch (error) {
-    const message = messageFor(error)
-    await recordSyncError(session.name, message).catch(() => {})
-    console.error('[lastfm-auto-sync] Visit-triggered sync failed.', error)
-  }
+  })
 }

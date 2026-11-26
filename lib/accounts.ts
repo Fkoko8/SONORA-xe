@@ -164,8 +164,12 @@ export async function changePassword(accountId: string, current: string, next: s
   assertPasswordStrength(next)
   const passwordHash = await hashPassword(next)
 
+  const store = await cookies()
+  const currentToken = store.get(COOKIE_NAME)?.value
+  const currentTokenHash = currentToken ? hashToken(currentToken) : ''
   await asAccount(accountId, null, [
     q(`update public.accounts set password_hash = $2 where id = $1`, [accountId, passwordHash]),
+    q(`delete from public.local_sessions where account_id = $1 and ($2 = '' or token_hash <> $2)`, [accountId, currentTokenHash]),
   ])
 }
 
