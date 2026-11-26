@@ -123,7 +123,11 @@ export async function seedCatalogueAction(
   _prev: SettingsState,
   _formData: FormData,
 ): Promise<SettingsState> {
-  await requireAccount()
+  const account = await requireAccount()
+  const operatorLogin = process.env.SONORA_OPERATOR_LOGIN?.trim().toLocaleLowerCase()
+  if (!operatorLogin || account.login.toLocaleLowerCase() !== operatorLogin) {
+    return { error: 'Seedowanie wspólnego katalogu jest dostępne wyłącznie dla skonfigurowanego operatora.' }
+  }
 
   try {
     const { added, existing, category } = await seedCatalogue()

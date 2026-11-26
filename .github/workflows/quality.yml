@@ -43,6 +43,12 @@ jobs:
       - name: Scrobble pagination tests
         run: pnpm test:scrobble-sync
 
+      - name: Account cleanup regression tests
+        run: pnpm test:account-cleanup
+
+      - name: Authentication rate limiter tests
+        run: pnpm test:rate-limit
+
   build-and-publish:
     needs: typecheck-and-analytics
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -129,6 +135,7 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+          DEPLOY_SHA: ${{ github.sha }}
         run: |
           set -eu
           test -n "$VPS_HOST" || { echo "Missing VPS_HOST secret"; exit 1; }
@@ -140,12 +147,13 @@ jobs:
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             -o ServerAliveInterval=30 \
-            "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
+            "$VPS_USER@$VPS_HOST" "DEPLOY_SHA='$DEPLOY_SHA' bash -s" <<'REMOTE'
           set -Eeuo pipefail
 
           APP_DIR="/mnt/data/sonora/app"
           IMAGE="ghcr.io/fkoko8/sonora-xe:latest"
-          HEALTH_URL="http://127.0.0.1:3003/api/health"
+          IMMUTABLE_IMAGE="ghcr.io/fkoko8/sonora-xe:sha-${DEPLOY_SHA}"
+          HEALTH_URL="http://127.0.0.1:3003/api/health/ready"
 
           cd "$APP_DIR"
           test -f compose.yaml -o -f compose.yml -o -f docker-compose.yml || {
@@ -156,27 +164,47 @@ jobs:
 
           PREVIOUS_IMAGE="$(docker image inspect "$IMAGE" --format '{{.Id}}' 2>/dev/null || true)"
 
-          echo "Pulling the new SONORA image..."
-          docker compose pull sonora
+          echo "Pulling immutable image $IMMUTABLE_IMAGE..."
+          docker pull "$IMMUTABLE_IMAGE"
+          docker tag "$IMMUTABLE_IMAGE" "$IMAGE"
 
           echo "Starting the updated SONORA container..."
           docker compose up -d --no-deps sonora
 
-          echo "Waiting for the health endpoint..."
+          echo "Waiting for database readiness..."
+          HEALTHY=false
           for attempt in $(seq 1 30); do
             if curl --fail --silent --show-error "$HEALTH_URL"; then
               echo
-              echo "SONORA staging deployment is healthy."
-              exit 0
+              echo "SONORA staging deployment is healthy at commit $DEPLOY_SHA."
+              HEALTHY=true
+              break
             fi
             sleep 5
           done
 
-          echo "Health check failed. Attempting rollback..."
+          if [ "$HEALTHY" = true ]; then
+            exit 0
+          fi
+
+          echo "Readiness check failed. Attempting rollback..."
           if [ -n "$PREVIOUS_IMAGE" ]; then
             docker tag "$PREVIOUS_IMAGE" "$IMAGE"
             docker compose up -d --no-deps sonora
-            echo "Previous SONORA image restored."
+            echo "Verifying restored SONORA image..."
+            ROLLBACK_HEALTHY=false
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent --show-error "$HEALTH_URL"; then
+                echo
+                echo "Previous SONORA image restored and healthy."
+                ROLLBACK_HEALTHY=true
+                break
+              fi
+              sleep 5
+            done
+            if [ "$ROLLBACK_HEALTHY" != true ]; then
+              echo "Rollback container did not become healthy."
+            fi
           else
             echo "No previous local image was available for rollback."
           fi

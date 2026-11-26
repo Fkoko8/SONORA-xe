@@ -114,3 +114,12 @@ External candidate sources ───────────────> Recomm
 - **2026-11-26:** Priorytetem jest własny Discovery Engine. Dane słuchania i biblioteka SONORA są podstawą profilu; Last.fm ma być źródłem uzupełniającym kandydatów/metadanych.
 - **2026-11-26:** Nie traktujemy pojedynczego scrobble’a jako dowodu ukończenia albumu.
 - **2026-11-26:** Wdrożono pierwszy profil gustu oparty o lokalne scrobble’e, ważenie aktualności i ranking podobnych wykonawców/albumów; pełny etap Discovery Engine pozostaje w toku.
+
+### Correctness and security follow-up (2026-11-26)
+
+- [x] Preserve shared catalog records when deleting an account and remove per-user library/history data.
+- [x] Restrict mutation of shared Last.fm API credentials to the recorded owner using RLS.
+- [x] Restrict shared catalog seed operations to the configured operator account.
+- [x] Invalidate other local sessions after a password change.
+- [x] Add process-local login and registration attempt throttling.
+- [ ] Replace process-local authentication throttles with shared atomic storage before scaling beyond one process.

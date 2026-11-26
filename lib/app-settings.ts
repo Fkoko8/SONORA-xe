@@ -1,5 +1,5 @@
 import { decryptSecret, encryptSecret } from '@/lib/crypto'
-import { asInstance, asInstanceOne, asUser, q } from '@/lib/db'
+import { asInstanceOne, asUser, asUserOne, q } from '@/lib/db'
 import type { LastfmCredentials } from '@/lib/lastfm'
 
 const ROW_ID = 'lastfm'
@@ -28,10 +28,11 @@ function decrypt(payload: string): string | null {
   return decryptSecret(payload, PURPOSE)
 }
 
-export async function getStoredCredentials(): Promise<StoredCredentials> {
-  const row = await asInstanceOne<Record<string, unknown>>([
-    q(`select api_key, updated_at, updated_by from public.app_settings where id = $1`, [ROW_ID]),
-  ])
+export async function getStoredCredentials(username?: string): Promise<StoredCredentials> {
+  const query = q(`select api_key, updated_at, updated_by from public.app_settings where id = $1`, [ROW_ID])
+  const row = username
+    ? await asUserOne<Record<string, unknown>>(username, [query])
+    : await asInstanceOne<Record<string, unknown>>([query])
 
   return {
     apiKey: (row?.api_key as string) ?? null,
@@ -42,9 +43,10 @@ export async function getStoredCredentials(): Promise<StoredCredentials> {
 
 export async function saveCredentials(
   credentials: LastfmCredentials,
-  updatedBy: string | null = null,
+  updatedBy: string,
 ): Promise<void> {
-  await asInstance([
+  if (!updatedBy.trim()) throw new Error('A Last.fm username is required to own API credentials.')
+  await asUser(updatedBy, [
     q(
       `insert into public.app_settings (id, api_key, api_secret_encrypted, updated_by)
        values ($1, $2, $3, $4)
@@ -69,14 +71,15 @@ export async function markCredentialsOwner(username: string): Promise<void> {
   ])
 }
 
-export async function clearCredentials(): Promise<void> {
-  await asInstance([q(`delete from public.app_settings where id = $1`, [ROW_ID])])
+export async function clearCredentials(username: string): Promise<void> {
+  await asUser(username, [q(`delete from public.app_settings where id = $1`, [ROW_ID])])
 }
 
-export async function credentialsFromDatabase(): Promise<LastfmCredentials | null> {
-  const row = await asInstanceOne<Record<string, unknown>>([
-    q(`select api_key, api_secret_encrypted from public.app_settings where id = $1`, [ROW_ID]),
-  ])
+export async function credentialsFromDatabase(username?: string): Promise<LastfmCredentials | null> {
+  const query = q(`select api_key, api_secret_encrypted from public.app_settings where id = $1`, [ROW_ID])
+  const row = username
+    ? await asUserOne<Record<string, unknown>>(username, [query])
+    : await asInstanceOne<Record<string, unknown>>([query])
 
   const apiKey = (row?.api_key as string) ?? ''
   const encrypted = (row?.api_secret_encrypted as string) ?? ''
@@ -97,7 +100,7 @@ export async function credentialsFromDatabase(): Promise<LastfmCredentials | nul
  * No identity is required, because the credentials are needed *before* anyone
  * is signed in — they are what the sign-in itself depends on.
  */
-export async function resolveCredentials(): Promise<{
+export async function resolveCredentials(username?: string): Promise<{
   credentials: LastfmCredentials | null
   source: CredentialSource
 }> {
@@ -105,7 +108,7 @@ export async function resolveCredentials(): Promise<{
   if (fromEnv) return { credentials: fromEnv, source: 'env' }
 
   try {
-    const fromDb = await credentialsFromDatabase()
+    const fromDb = await credentialsFromDatabase(username)
     if (fromDb) return { credentials: fromDb, source: 'database' }
   } catch {
     // A missing or unreachable database must not break the connect screen.

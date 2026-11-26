@@ -3,6 +3,7 @@ import { importScrobbledAlbums } from '@/lib/album-match'
 import { sql } from '@/lib/db'
 import { getSyncState, recordSyncError, syncScrobbles } from '@/lib/scrobbles'
 import { syncMissingListeningDurations } from '@/lib/listening-time-sync'
+import { singleFlight } from '@/lib/sync-lock'
 
 const SYNC_INTERVAL_MS = 55 * 60 * 1000
 const EXECUTION_BUDGET_MS = 50 * 1000
@@ -76,6 +77,7 @@ export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
       continue
     }
 
+    await singleFlight(`lastfm-sync:${link.lastfmUsername}`, async () => {
     try {
       const session = linkToSession(link)
       const state = await getSyncState(link.lastfmUsername)
@@ -134,6 +136,7 @@ export async function syncLinkedLastfmAccounts(): Promise<AutomaticSyncReport> {
       await recordSyncError(link.lastfmUsername, message).catch(() => {})
       report.failed += 1
     }
+    })
   }
 
   report.durationMs = Date.now() - startedAt

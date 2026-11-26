@@ -180,6 +180,14 @@ pnpm match:lastfm
 | `/favorites`, `/collections` | Ulubione i własne kolekcje |
 | `/profile`, `/settings` | Konto, połączenie Last.fm i preferencje |
 
+### Operator permissions
+
+Shared catalog seeding is restricted to the local SONORA account named by
+`SONORA_OPERATOR_LOGIN`. Configure this variable on the server for the operator
+account; leave it unset to disable catalog seeding. Global Last.fm API credentials
+are claimed by the first successfully linked Last.fm identity and only that
+identity may update or remove the stored credentials.
+
 ## Prywatność i granice danych
 
 - Katalog jest wspólny; rekordy biblioteki i notatki są przypisane do użytkownika.

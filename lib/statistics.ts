@@ -1,4 +1,5 @@
 import { asUser, asUserOne, q } from '@/lib/db'
+import { dateToOrdinal, getZonedDateParts, ordinalToDate } from '@/lib/analytics/core/date-utils'
 import { buildListeningAnalytics, type ListeningAnalytics } from '@/lib/listening-analytics'
 import {
   buildAnnualRecap,
@@ -349,7 +350,7 @@ function groupScrobblesByAlbum(scrobbles: LastfmScrobble[]): AlbumScrobbleGroup[
       groups.set(key, group)
     }
     group.scrobbles += 1
-    group.dayKeys.add(new Date(scrobble.uts * 1000).toISOString().slice(0, 10))
+    group.dayKeys.add(getZonedDateParts(scrobble.uts * 1000, 'Europe/Warsaw').date)
   }
 
   return [...groups.values()].map(({ dayKeys, ...group }) => ({
@@ -435,35 +436,28 @@ function getActivityFromHistory(scrobbles: LastfmScrobble[]) {
   const yearlyCounts = new Map<string, number>()
 
   for (const scrobble of scrobbles) {
-    const date = new Date(scrobble.uts * 1000)
-    const month = date.toISOString().slice(0, 7)
-    const day = date.toISOString().slice(0, 10)
-    const year = date.toISOString().slice(0, 4)
+    const parts = getZonedDateParts(scrobble.uts * 1000, 'Europe/Warsaw')
+    const month = `${parts.year}-${String(parts.month).padStart(2, '0')}`
     monthlyCounts.set(month, (monthlyCounts.get(month) ?? 0) + 1)
-    dailyCounts.set(day, (dailyCounts.get(day) ?? 0) + 1)
+    dailyCounts.set(parts.date, (dailyCounts.get(parts.date) ?? 0) + 1)
+    const year = String(parts.year)
     yearlyCounts.set(year, (yearlyCounts.get(year) ?? 0) + 1)
   }
 
-  const now = new Date()
-  const currentMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
-  const firstMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1))
+  const nowParts = getZonedDateParts(Date.now(), 'Europe/Warsaw')
+  const currentMonth = `${nowParts.year}-${String(nowParts.month).padStart(2, '0')}`
+  const firstMonthDate = new Date(Date.UTC(nowParts.year, nowParts.month - 12, 1))
+  const firstMonth = `${firstMonthDate.getUTCFullYear()}-${String(firstMonthDate.getUTCMonth() + 1).padStart(2, '0')}`
   const activity = [...monthlyCounts.entries()]
-    .filter(([month]) => {
-      const date = new Date(`${month}-01T00:00:00.000Z`)
-      return date >= firstMonth && date <= currentMonth
-    })
+    .filter(([month]) => month >= firstMonth && month <= currentMonth)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, scrobbles]) => ({ month, scrobbles }))
 
   const dailyActivity: DailyActivityPoint[] = []
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  const todayOrdinal = dateToOrdinal(nowParts.date)
   for (let offset = 29; offset >= 0; offset -= 1) {
-    const date = new Date(today.getTime() - offset * 86_400_000)
-    const key = date.toISOString().slice(0, 10)
-    dailyActivity.push({
-      day: key.slice(5),
-      scrobbles: dailyCounts.get(key) ?? 0,
-    })
+    const key = ordinalToDate(todayOrdinal - offset)
+    dailyActivity.push({ day: key.slice(5), scrobbles: dailyCounts.get(key) ?? 0 })
   }
 
   const yearlyActivity: YearlyActivityPoint[] = [...yearlyCounts.entries()]
