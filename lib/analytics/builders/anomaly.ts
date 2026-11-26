@@ -1,6 +1,6 @@
-import { monthKey } from '../core/date-utils'
-import { normalizeMetadata } from '../core/normalize'
-import type { AnalyticsScrobble } from '../core/types'
+import { monthKey } from '../core/date-utils.ts'
+import { normalizeMetadata } from '../core/normalize.ts'
+import type { AnalyticsScrobble } from '../core/types.ts'
 
 export type ListeningAnomaly = {
   month: string
