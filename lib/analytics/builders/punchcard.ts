@@ -1,5 +1,5 @@
-import { getZonedDateParts } from '../core/date-utils'
-import type { AnalyticsScrobble } from '../core/types'
+import { getZonedDateParts } from '../core/date-utils.ts'
+import type { AnalyticsScrobble } from '../core/types.ts'
 
 export type PunchcardCell = {
   weekday: number

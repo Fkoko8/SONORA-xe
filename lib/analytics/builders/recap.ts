@@ -1,6 +1,6 @@
-import { dateToOrdinal, getZonedDateParts, ordinalToDate } from '../core/date-utils'
-import { normalizeMetadata } from '../core/normalize'
-import type { AnalyticsScrobble } from '../core/types'
+import { dateToOrdinal, getZonedDateParts } from '../core/date-utils.ts'
+import { normalizeMetadata } from '../core/normalize.ts'
+import type { AnalyticsScrobble, HistoryCoverage } from '../core/types.ts'
 
 const SESSION_GAP_SECONDS = 30 * 60
 
@@ -26,11 +26,13 @@ export type AnnualRecap = {
   mostActiveWeekday: string | null
   longestStreak: { days: number; start: string | null; end: string | null }
   longestSession: { scrobbles: number; durationSeconds: number; start: number | null; end: number | null }
+  historyCoverage: HistoryCoverage | null
 }
 
 type RecapOptions = {
   timeZone?: string
   topLimit?: number
+  historyCoverage?: HistoryCoverage
 }
 
 const WEEKDAYS = ['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Ndz']
@@ -240,5 +242,6 @@ export function buildAnnualRecap(
     mostActiveWeekday: yearly.length ? WEEKDAYS[weekdays.indexOf(maxWeekday)] : null,
     longestStreak,
     longestSession,
+    historyCoverage: options.historyCoverage ?? null,
   }
 }
