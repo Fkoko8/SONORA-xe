@@ -1,4 +1,4 @@
-import { dateToOrdinal, getZonedDateParts, ordinalToDate } from '../core/date-utils'
+import { dateToOrdinal, getZonedDateParts } from '../core/date-utils'
 import { normalizeMetadata } from '../core/normalize'
 import type { AnalyticsScrobble } from '../core/types'
 
