@@ -1,6 +1,6 @@
-import { dateToOrdinal, getZonedDateParts, monthKey, ordinalToDate } from '../core/date-utils.ts'
-import { normalizeMetadata } from '../core/normalize.ts'
-import type { AnalyticsScrobble, HistoryCoverage } from '../core/types.ts'
+import { dateToOrdinal, getZonedDateParts, monthKey, ordinalToDate } from '../core/date-utils'
+import { normalizeMetadata } from '../core/normalize'
+import type { AnalyticsScrobble, HistoryCoverage } from '../core/types'
 
 const RETURN_WINDOW_DAYS = 30
 
