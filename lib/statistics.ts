@@ -662,5 +662,5 @@ export async function getAnnualRecap(
   year: number,
 ): Promise<AnnualRecap> {
   const history = await getLastfmHistory(session)
-  return buildAnnualRecap(history.scrobbles, year)
+  return buildAnnualRecap(history.scrobbles, year, {\n    historyCoverage: {\n      totalScrobbles: history.totalScrobbles,\n      fetchedScrobbles: history.fetchedScrobbles,\n      complete: history.complete,\n    },\n  })
 }
