@@ -24,7 +24,8 @@
     "test:analytics-core": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-analytics-core.mjs",
     "test:discovery": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-discovery-analytics.mjs",
     "test:diversity": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-diversity-eddington.mjs",
-    "test:patterns": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-patterns-anomalies.mjs"
+    "test:patterns": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-patterns-anomalies.mjs",
+    "test:recap": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-annual-recap.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
