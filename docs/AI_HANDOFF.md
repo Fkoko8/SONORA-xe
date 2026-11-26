@@ -157,6 +157,11 @@ README says Node 20.9+ is the minimum and recommends Node 22+. CI uses Node 22.
 
 ---
 
+
+### Vercel vs VPS build output
+
+`next.config.mjs` uses `output: 'standalone'` for the VPS Docker image, but leaves output at the Next.js default when `VERCEL=1`. Next 16.3's Vercel adapter fails after compilation if standalone is enabled (`.next/next-server.js.nft.json` is missing); this platform-conditional setting preserves the Docker `standalone` directory while allowing Vercel to package its own build output.
+
 ## 4. Runtime architecture
 
 ```mermaid

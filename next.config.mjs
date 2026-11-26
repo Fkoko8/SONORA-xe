@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'standalone',
+  // The Docker VPS uses standalone output; Vercel's Next 16.3 adapter does not.
+  // Keep Vercel on the default output to avoid its onBuildComplete ENOENT.
+  output: process.env.VERCEL === '1' ? undefined : 'standalone',
   images: {
     unoptimized: true,
   },
