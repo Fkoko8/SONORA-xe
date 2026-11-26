@@ -118,7 +118,7 @@ External candidate sources ───────────────> Recomm
 ### Correctness and security follow-up (2026-11-26)
 
 - [x] Preserve shared catalog records when deleting an account and remove per-user library/history data.
-- [x] Restrict mutation of shared Last.fm API credentials to the recorded owner using RLS.
+- [x] Restrict mutation of shared Last.fm API credentials to the recorded owner using atomic owner-checked SQL writes.
 - [x] Restrict shared catalog seed operations to the configured operator account.
 - [x] Invalidate other local sessions after a password change.
 - [x] Add process-local login and registration attempt throttling.

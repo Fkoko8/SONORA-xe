@@ -762,9 +762,10 @@ Only after those are fixed should the next larger feature cycle focus on timezon
 ## 15. Follow-up implementation update (2026-11-26)
 
 The security follow-up removes the invalid shared-catalog deletion, adds cleanup
-for library memberships and Last.fm history cache, scopes shared API credential
-mutation to the recorded Last.fm owner through RLS, and restricts catalog seed
-operations to `SONORA_OPERATOR_LOGIN`. Password changes invalidate other
+for library memberships and Last.fm history cache, scopes shared API credential mutations to the recorded Last.fm owner with
+atomic, owner-checked SQL writes, and restricts catalog seed operations to
+`SONORA_OPERATOR_LOGIN`. Database RLS policy changes are intentionally not part
+of this PR, so it does not add a Production schema change. Password changes invalidate other
 sessions. Login failures and registrations receive process-local attempt limits.
 These limits are for the single-process VPS runtime; multi-replica deployments
 need a shared atomic store.

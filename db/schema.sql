@@ -454,26 +454,14 @@ drop policy if exists artist_images_catalog_read on public.artist_images;
 create policy artist_images_catalog_read on public.artist_images for select
   using (coalesce(current_setting('app.username', true), '') <> '');
 
-/* Shared Last.fm API credentials are readable by authenticated server-side
- * flows, but only the account that claimed them may mutate them. The reserved
- * instance identity can read credentials for OAuth, never write them. */
+/* Instance-level configuration: readable and writable by any identity. */
 alter table public.app_settings enable row level security;
 alter table public.app_settings force row level security;
 
 drop policy if exists app_settings_authenticated on public.app_settings;
-drop policy if exists app_settings_read_authenticated on public.app_settings;
-drop policy if exists app_settings_insert_owner on public.app_settings;
-drop policy if exists app_settings_update_owner on public.app_settings;
-drop policy if exists app_settings_delete_owner on public.app_settings;
-create policy app_settings_read_authenticated on public.app_settings for select
-  using (coalesce(current_setting('app.username', true), '') <> '');
-create policy app_settings_insert_owner on public.app_settings for insert
-  with check (updated_by = current_setting('app.username', true));
-create policy app_settings_update_owner on public.app_settings for update
-  using (updated_by is null or updated_by = current_setting('app.username', true))
-  with check (updated_by = current_setting('app.username', true));
-create policy app_settings_delete_owner on public.app_settings for delete
-  using (updated_by = current_setting('app.username', true));
+create policy app_settings_authenticated on public.app_settings for all
+  using (coalesce(current_setting('app.username', true), '') <> '')
+  with check (coalesce(current_setting('app.username', true), '') <> '');
 
 /* ------------------------------------------------------------------ */
 /* Local account policies                                              */
