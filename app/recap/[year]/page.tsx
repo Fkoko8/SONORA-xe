@@ -45,6 +45,12 @@ export default async function AnnualRecapPage({ params }: { params: Promise<{ ye
           <p className="mt-3 max-w-2xl text-sm text-muted-foreground">Roczne podsumowanie zbudowane na podstawie scrobble&apos;i Last.fm. Ranking wykonawców porównuje {year} z {year - 1}.</p>
         </header>
 
+        {recap.historyCoverage && !recap.historyCoverage.complete ? (
+          <p className="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-amber-200">
+            Niepełna historia Last.fm: podsumowanie obejmuje {number(recap.historyCoverage.fetchedScrobbles)} z {number(recap.historyCoverage.totalScrobbles)} scrobble&apos;i.
+          </p>
+        ) : null}
+
         <section className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Card label="Scrobble'e" value={number(recap.totalScrobbles)} detail="Odsłuchy w wybranym roku" />
           <Card label="Wykonawcy" value={number(recap.uniqueArtists)} detail="Unikalni artyści" />
