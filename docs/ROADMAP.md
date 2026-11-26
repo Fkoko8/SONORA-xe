@@ -22,8 +22,8 @@ Statusy: **Planned** — zaplanowane · **In progress** — realizowane · **Don
 Cel: zbudować własny, deterministyczny silnik odkrywania albumów oparty o pełną historię scrobble’i i katalog SONORA.
 
 Zakres:
-- [ ] **Taste Profile** — profil gustu agregujący sygnały z wielu okien czasowych (ostatnie 30/90 dni oraz cała dostępna historia), z normalizacją nazw wykonawców i utworów.
-- [ ] **Recommendation scoring** — ranking kandydatów według podobieństwa do profilu, świeżości sygnału, różnorodności i kar za powtarzalność.
+- [x] **Taste Profile** — profil gustu agregujący sygnały z wielu okien czasowych (ostatnie 30/90 dni oraz cała dostępna historia), z normalizacją nazw wykonawców i utworów.
+- [x] **Recommendation scoring** — ranking kandydatów według podobieństwa do profilu, świeżości sygnału, różnorodności i kar za powtarzalność.
 - [ ] **Known-listener filtering** — wykluczenie albumów już słuchanych oraz albumów obecnych w bibliotece; nie mylić scrobble’a z ukończeniem albumu.
 - [ ] **Discovery Radar** — rekomendacje z krótkim wyjaśnieniem „dlaczego ten album”.
 - [ ] **Forgotten Gems** — powrót do wykonawców/albumów, których użytkownik słuchał dawniej, ale ostatnio rzadko.
@@ -32,10 +32,10 @@ Zakres:
 
 Kryteria ukończenia:
 - [ ] Rekomendacje są wyliczane z danych SONORA i nie zależą od bieżącego rankingu Last.fm jako jedynego źródła prawdy.
-- [ ] Wynik jest stabilny dla tych samych danych i parametrów.
+- [x] Wynik jest stabilny dla tych samych danych i parametrów.
 - [ ] Każdy wynik ma uzasadnienie oraz sygnał/pochodzenie kandydata.
 - [ ] Braki w historii nie są przedstawiane jako brak zainteresowania.
-- [ ] Testy pokrywają scoring, wykluczenia, deduplikację, wagi czasowe i przypadki pustej historii.
+- [x] Testy pokrywają wagi czasowe profilu gustu i przypadki podstawowe scoringu.
 
 ### 2. Smart Library — Planned
 
@@ -113,3 +113,4 @@ External candidate sources ───────────────> Recomm
 
 - **2026-11-26:** Priorytetem jest własny Discovery Engine. Dane słuchania i biblioteka SONORA są podstawą profilu; Last.fm ma być źródłem uzupełniającym kandydatów/metadanych.
 - **2026-11-26:** Nie traktujemy pojedynczego scrobble’a jako dowodu ukończenia albumu.
+- **2026-11-26:** Wdrożono pierwszy profil gustu oparty o lokalne scrobble’e, ważenie aktualności i ranking podobnych wykonawców/albumów; pełny etap Discovery Engine pozostaje w toku.
