@@ -23,6 +23,7 @@
     "typecheck": "tsc -b --noEmit",
     "test:analytics-core": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-analytics-core.mjs",
     "test:discovery": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-discovery-analytics.mjs",
+    "test:discovery-engine": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-alias.mjs scripts/test-discovery-engine.mjs",
     "test:diversity": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-diversity-eddington.mjs",
     "test:patterns": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-patterns-anomalies.mjs",
     "test:recap": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-annual-recap.mjs",
