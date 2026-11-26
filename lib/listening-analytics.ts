@@ -1,9 +1,8 @@
-export type AnalyticsScrobble = {
-  artist: string
-  album: string | null
-  track: string
-  uts: number
-}
+import { dateToOrdinal, getZonedDateParts, ordinalToDate } from './analytics/core/date-utils'
+import { normalizeMetadata } from './analytics/core/normalize'
+import type { AnalyticsScrobble } from './analytics/core/types'
+
+export type { AnalyticsScrobble } from './analytics/core/types'
 
 export type ActivityDay = {
   date: string
@@ -42,39 +41,9 @@ export type ListeningAnalytics = {
   }
 }
 
-const DAY_MS = 86_400_000
 const SESSION_GAP_SECONDS = 30 * 60
 const TIME_ZONE = 'Europe/Warsaw'
 const WEEKDAYS = ['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Ndz']
-const WARSAW_DATE_FORMATTER = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  hourCycle: 'h23',
-})
-
-function normalize(value: string | null | undefined) {
-  return (value ?? '')
-    .normalize('NFKC')
-    .toLocaleLowerCase('en-US')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function dateParts(timestampMs: number) {
-  const parts = WARSAW_DATE_FORMATTER.formatToParts(new Date(timestampMs))
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
-  return {
-    date: `${values.year}-${values.month}-${values.day}`,
-    hour: Number(values.hour),
-  }
-}
-
-function dayOrdinal(day: string) {
-  return Math.floor(Date.parse(`${day}T00:00:00.000Z`) / DAY_MS)
-}
 
 function emptyStreak(): ListeningStreak {
   return { days: 0, start: null, end: null }
@@ -108,24 +77,23 @@ export function buildListeningAnalytics(
   const weekdays = WEEKDAYS.map((day, dayIndex) => ({ day, dayIndex, scrobbles: 0 }))
 
   for (const item of scrobbles) {
-    const artist = normalize(item.artist)
-    const album = normalize(item.album)
-    const track = normalize(item.track)
+    const artist = normalizeMetadata(item.artist)
+    const album = normalizeMetadata(item.album)
+    const track = normalizeMetadata(item.track)
     if (artist) artists.add(artist)
     if (artist && album) albums.add(`${artist}::${album}`)
     if (artist && track) tracks.add(`${artist}::${track}`)
 
-    const parts = dateParts(item.uts * 1000)
+    const parts = getZonedDateParts(item.uts * 1000, TIME_ZONE)
     dayCounts.set(parts.date, (dayCounts.get(parts.date) ?? 0) + 1)
     if (parts.hour >= 0 && parts.hour < 24) hours[parts.hour].scrobbles += 1
 
-    const weekday = (new Date(`${parts.date}T12:00:00.000Z`).getUTCDay() + 6) % 7
-    weekdays[weekday].scrobbles += 1
+    weekdays[parts.weekday].scrobbles += 1
   }
 
   const activeDates = [...dayCounts.keys()].sort()
   const activeDays = activeDates.length
-  const activeDayOrdinals = activeDates.map(dayOrdinal)
+  const activeDayOrdinals = activeDates.map(dateToOrdinal)
 
   let longestStreak = emptyStreak()
   let runStart = 0
@@ -147,8 +115,8 @@ export function buildListeningAnalytics(
     }
   }
 
-  const today = dateParts(now.getTime()).date
-  const todayOrdinal = dayOrdinal(today)
+  const today = getZonedDateParts(now, TIME_ZONE).date
+  const todayOrdinal = dateToOrdinal(today)
   const lastOrdinal = activeDayOrdinals.at(-1)
   let currentStreak = emptyStreak()
 
@@ -203,10 +171,10 @@ export function buildListeningAnalytics(
     sessionStart = index
   }
 
-  const nowDate = dateParts(now.getTime()).date
-  const heatmapStart = dayOrdinal(nowDate) - 364
+  const nowDate = getZonedDateParts(now, TIME_ZONE).date
+  const heatmapStart = dateToOrdinal(nowDate) - 364
   const heatmap = Array.from({ length: 365 }, (_, index) => {
-    const date = new Date((heatmapStart + index) * DAY_MS).toISOString().slice(0, 10)
+    const date = ordinalToDate(heatmapStart + index)
     return { date, count: dayCounts.get(date) ?? 0 }
   })
 
