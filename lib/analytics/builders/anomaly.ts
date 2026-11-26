@@ -51,29 +51,38 @@ export function buildListeningAnomalies(
   const months = [...allMonths].sort()
   if (months.length < 2) return []
 
+  const baselines = [...artists.values()].flatMap((entry) => {
+    const values = months.map((key) => entry.months.get(key) ?? 0)
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length
+    if (mean < minimumMonthlyAverage) return []
+
+    const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length
+    const standardDeviation = Math.sqrt(variance)
+    if (standardDeviation === 0) return []
+
+    return [{
+      artist: entry.artist,
+      counts: entry.months,
+      mean,
+      standardDeviation,
+    }]
+  })
+
   const results: ListeningAnomaly[] = []
   for (const month of months) {
     let best: ListeningAnomaly | null = null
 
-    for (const entry of artists.values()) {
-      const values = months.map((key) => entry.months.get(key) ?? 0)
-      const mean = values.reduce((sum, value) => sum + value, 0) / values.length
-      if (mean < minimumMonthlyAverage) continue
-
-      const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length
-      const standardDeviation = Math.sqrt(variance)
-      if (standardDeviation === 0) continue
-
-      const scrobbles = entry.months.get(month) ?? 0
-      const zScore = (scrobbles - mean) / standardDeviation
+    for (const baseline of baselines) {
+      const scrobbles = baseline.counts.get(month) ?? 0
+      const zScore = (scrobbles - baseline.mean) / baseline.standardDeviation
       if (zScore <= 0 || (best && zScore <= best.zScore)) continue
 
       best = {
         month,
-        artist: entry.artist,
+        artist: baseline.artist,
         scrobbles,
-        mean: Math.round(mean * 100) / 100,
-        standardDeviation: Math.round(standardDeviation * 100) / 100,
+        mean: Math.round(baseline.mean * 100) / 100,
+        standardDeviation: Math.round(baseline.standardDeviation * 100) / 100,
         zScore: Math.round(zScore * 100) / 100,
       }
     }
