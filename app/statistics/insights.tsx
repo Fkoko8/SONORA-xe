@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Fragment } from 'react'
 
 import type {
   DiscoveryAnalytics,
@@ -126,8 +127,8 @@ export function ListeningInsights({
               <span key={hour} className="text-center text-[9px] text-muted-foreground">{hour % 3 === 0 ? hour : ''}</span>
             ))}
             {weekdayLabels.map((day, weekday) => (
-              <>
-                <span key={`${day}-label`} className="flex items-center text-[10px] text-muted-foreground">{day}</span>
+              <Fragment key={day}>
+                <span className="flex items-center text-[10px] text-muted-foreground">{day}</span>
                 {punchcard.cells.filter((cell) => cell.weekday === weekday).map((cell) => (
                   <span
                     key={`${cell.weekday}-${cell.hour}`}
@@ -136,7 +137,7 @@ export function ListeningInsights({
                     style={{ opacity: cell.scrobbles ? 0.12 + (cell.scrobbles / maxCell) * 0.88 : 0.06 }}
                   />
                 ))}
-              </>
+              </Fragment>
             ))}
           </div>
         </Panel>
