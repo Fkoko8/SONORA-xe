@@ -3,7 +3,7 @@ export function normalizeMetadata(value: string | null | undefined): string {
   return (value ?? '')
     .normalize('NFKC')
     .toLocaleLowerCase('en-US')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
 }
 
