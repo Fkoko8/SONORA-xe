@@ -1,4 +1,4 @@
-name: Quality
+name: Quality and Deploy
 
 on:
   pull_request:
@@ -8,6 +8,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: sonora-staging-deploy
+  cancel-in-progress: false
 
 jobs:
   typecheck-and-analytics:
@@ -84,3 +88,90 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  deploy-staging:
+    name: Deploy to sonoradev.fkoko.online
+    needs:
+      - typecheck-and-analytics
+      - build-and-publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://sonoradev.fkoko.online
+    concurrency:
+      group: sonora-staging-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          test -n "$VPS_SSH_KEY" || { echo "Missing VPS_SSH_KEY secret"; exit 1; }
+          test -n "$VPS_KNOWN_HOSTS" || { echo "Missing VPS_KNOWN_HOSTS secret"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy and verify health
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+        run: |
+          set -eu
+          test -n "$VPS_HOST" || { echo "Missing VPS_HOST secret"; exit 1; }
+          test -n "$VPS_USER" || { echo "Missing VPS_USER secret"; exit 1; }
+
+          ssh -i ~/.ssh/id_ed25519 \
+            -p "$VPS_SSH_PORT" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 \
+            "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
+          set -Eeuo pipefail
+
+          APP_DIR="/mnt/data/sonora/app"
+          IMAGE="ghcr.io/fkoko8/sonora-xe:latest"
+          HEALTH_URL="http://127.0.0.1:3003/api/health"
+
+          cd "$APP_DIR"
+          test -f compose.yaml -o -f compose.yml -o -f docker-compose.yml || {
+            echo "Compose file not found in $APP_DIR"
+            exit 1
+          }
+          docker compose config --quiet
+
+          PREVIOUS_IMAGE="$(docker image inspect "$IMAGE" --format '{{.Id}}' 2>/dev/null || true)"
+
+          echo "Pulling the new SONORA image..."
+          docker compose pull sonora
+
+          echo "Starting the updated SONORA container..."
+          docker compose up -d --no-deps sonora
+
+          echo "Waiting for the health endpoint..."
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error "$HEALTH_URL"; then
+              echo
+              echo "SONORA staging deployment is healthy."
+              exit 0
+            fi
+            sleep 5
+          done
+
+          echo "Health check failed. Attempting rollback..."
+          if [ -n "$PREVIOUS_IMAGE" ]; then
+            docker tag "$PREVIOUS_IMAGE" "$IMAGE"
+            docker compose up -d --no-deps sonora
+            echo "Previous SONORA image restored."
+          else
+            echo "No previous local image was available for rollback."
+          fi
+          exit 1
+          REMOTE
