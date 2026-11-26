@@ -34,8 +34,8 @@ jobs:
       - name: TypeScript check
         run: pnpm typecheck
 
-      - name: Listening analytics tests
-        run: pnpm test:analytics
+      - name: Complete analytics test suite
+        run: pnpm test:analytics:all
 
       - name: Scrobble pagination tests
         run: pnpm test:scrobble-sync
