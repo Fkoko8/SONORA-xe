@@ -44,7 +44,7 @@ export function getZonedDateParts(date: Date | number, timeZone = 'Europe/Warsaw
 }
 
 export function dateToOrdinal(date: string): number {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(date)
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
   if (!match) throw new RangeError(`Invalid calendar date: ${date}`)
   const [, year, month, day] = match
   const value = Date.UTC(Number(year), Number(month) - 1, Number(day))
