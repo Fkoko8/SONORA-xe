@@ -1,8 +1,8 @@
-import { dateToOrdinal, getZonedDateParts, ordinalToDate } from './analytics/core/date-utils'
-import { normalizeMetadata } from './analytics/core/normalize'
-import type { AnalyticsScrobble } from './analytics/core/types'
+import { dateToOrdinal, getZonedDateParts, ordinalToDate } from './analytics/core/date-utils.ts'
+import { normalizeMetadata } from './analytics/core/normalize.ts'
+import type { AnalyticsScrobble } from './analytics/core/types.ts'
 
-export type { AnalyticsScrobble } from './analytics/core/types'
+export type { AnalyticsScrobble } from './analytics/core/types.ts'
 
 export type ActivityDay = {
   date: string
