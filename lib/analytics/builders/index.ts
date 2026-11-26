@@ -1,3 +1,5 @@
 export * from './discovery'
 export * from './diversity'
 export * from './eddington'
+export * from './punchcard'
+export * from './anomaly'
