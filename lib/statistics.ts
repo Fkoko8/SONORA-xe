@@ -1,6 +1,20 @@
 import { asUser, asUserOne, q } from '@/lib/db'
 import { buildListeningAnalytics, type ListeningAnalytics } from '@/lib/listening-analytics'
 import {
+  buildAnnualRecap,
+  buildDiscoveryAnalytics,
+  buildEddingtonNumber,
+  buildListeningAnomalies,
+  buildListeningPunchcard,
+  buildMusicalDiversity,
+  type AnnualRecap,
+  type DiscoveryAnalytics,
+  type EddingtonNumber,
+  type ListeningAnomaly,
+  type ListeningPunchcard,
+  type MusicalDiversity,
+} from '@/lib/analytics/builders'
+import {
   getRatingDistribution,
   getLibraryStats,
   listArtists,
@@ -87,6 +101,11 @@ export type StatisticsBundle = {
   ratingDistribution: Array<{ bucket: number; count: number }>
   highestRated: HighestRated[]
   ratingVsPlays: ScatterPoint[]
+  discovery: DiscoveryAnalytics
+  diversity: MusicalDiversity
+  eddington: EddingtonNumber
+  punchcard: ListeningPunchcard
+  anomalies: ListeningAnomaly[]
 }
 
 function toNumber(value: unknown): number | null {
@@ -574,6 +593,16 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
   stats.totalScrobbles = history.totalScrobbles
   const listeningTime = await getListeningTime(username, history)
   const analytics = buildListeningAnalytics(history.scrobbles)
+  const historyCoverage = {
+    totalScrobbles: history.totalScrobbles,
+    fetchedScrobbles: history.fetchedScrobbles,
+    complete: history.complete,
+  }
+  const discovery = buildDiscoveryAnalytics(history.scrobbles, { historyCoverage })
+  const diversity = buildMusicalDiversity(history.scrobbles)
+  const eddington = buildEddingtonNumber(history.scrobbles)
+  const punchcard = buildListeningPunchcard(history.scrobbles)
+  const anomalies = buildListeningAnomalies(history.scrobbles)
   const activityData = getActivityFromHistory(history.scrobbles)
   const topArtistsScrobbled = getTopScrobbledArtistsFromHistory(history.scrobbles, 10)
   const topTracks = getTopScrobbledTracksFromHistory(history.scrobbles, 10)
@@ -619,5 +648,25 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
     ratingDistribution,
     highestRated,
     ratingVsPlays,
+    discovery,
+    diversity,
+    eddington,
+    punchcard,
+    anomalies,
   }
+}
+
+/** Reuses the same cached Last.fm history as the statistics dashboard. */
+export async function getAnnualRecap(
+  session: LastfmSession,
+  year: number,
+): Promise<AnnualRecap> {
+  const history = await getLastfmHistory(session)
+  return buildAnnualRecap(history.scrobbles, year, {
+    historyCoverage: {
+      totalScrobbles: history.totalScrobbles,
+      fetchedScrobbles: history.fetchedScrobbles,
+      complete: history.complete,
+    },
+  })
 }
