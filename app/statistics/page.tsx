@@ -14,6 +14,7 @@ import {
 import { AppNav } from '@/components/app-nav'
 import { ListeningTimeSyncOnEntry } from '@/app/statistics/listening-time-sync'
 import { ListeningInsights } from '@/app/statistics/insights'
+import { MusicDnaSection } from '@/app/statistics/music-dna'
 import { AlbumCover } from '@/components/albums/album-cover'
 import { requireSession } from '@/lib/auth'
 import { getStatistics } from '@/lib/statistics'
@@ -108,7 +109,7 @@ export default async function StatisticsPage() {
     )
   }
 
-  const { stats, listeningTime, analytics, topArtistsLibrary, topArtistsScrobbled, topAlbums, topTracks, genres, activity, dailyActivity, yearlyActivity, ratingTrend, listenedTrend, mostReturned, longestPostponed, ratingDistribution, highestRated, ratingVsPlays, discovery, diversity, eddington, punchcard, anomalies } = data
+  const { stats, listeningTime, analytics, topArtistsLibrary, topArtistsScrobbled, topAlbums, topTracks, genres, activity, dailyActivity, yearlyActivity, ratingTrend, listenedTrend, mostReturned, longestPostponed, ratingDistribution, highestRated, ratingVsPlays, discovery, diversity, eddington, punchcard, anomalies, musicDna } = data
 
   const estimated = listeningTime.basedOn === 'lastfm-track-metadata'
   const milestone = getScrobbleMilestone(stats.totalScrobbles)
@@ -129,6 +130,8 @@ export default async function StatisticsPage() {
             estymacją pełnych długości utworów, a nie rzeczywistym czasem odtwarzania.
           </p>
         </header>
+
+        <MusicDnaSection data={musicDna} />
 
         <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-border/70 bg-card/50 p-4">

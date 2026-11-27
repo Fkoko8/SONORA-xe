@@ -186,6 +186,23 @@ create table if not exists public.lastfm_history_cache (
 create index if not exists lastfm_history_cache_fetched_idx
   on public.lastfm_history_cache (fetched_at);
 
+
+/* ------------------------------------------------------------------ */
+/* Last.fm artist tag cache — community metadata weighted by scrobbles */
+/* ------------------------------------------------------------------ */
+
+create table if not exists public.lastfm_artist_tags (
+  username text not null,
+  artist_key text not null,
+  artist text not null,
+  tags jsonb not null default '[]'::jsonb,
+  fetched_at timestamptz not null default now(),
+  primary key (username, artist_key)
+);
+
+create index if not exists lastfm_artist_tags_fetched_idx
+  on public.lastfm_artist_tags (fetched_at);
+
 create table if not exists public.sync_state (
   username text primary key,
   last_synced_at timestamptz,
@@ -412,7 +429,7 @@ declare
 begin
   foreach target in array array[
     'library_albums', 'album_tracks', 'scrobbles', 'lastfm_track_durations',
-    'lastfm_history_cache', 'sync_state', 'roulette_draws', 'preferences',
+    'lastfm_history_cache', 'lastfm_artist_tags', 'sync_state', 'roulette_draws', 'preferences',
     'album_events', 'collections', 'collection_items', 'sync_history'
   ]
   loop

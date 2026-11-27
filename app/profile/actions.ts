@@ -139,6 +139,7 @@ export async function deleteAccountAction(
         q(`delete from public.roulette_draws where username = $1`, [username]),
         q(`delete from public.scrobbles where username = $1`, [username]),
         q(`delete from public.lastfm_history_cache where username = $1`, [username]),
+        q(`delete from public.lastfm_artist_tags where username = $1`, [username]),
         q(`delete from public.lastfm_track_durations where username = $1`, [username]),
         q(`delete from public.album_tracks where username = $1`, [username]),
         q(`delete from public.sync_history where username = $1`, [username]),
