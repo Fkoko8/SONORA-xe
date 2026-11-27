@@ -21,6 +21,7 @@ export const metadata: Metadata = {
   description:
     'Osobista biblioteka albumów z Last.fm: oceny, recenzje, kolekcje, ruletka odsłuchów i statystyki słuchania.',
   applicationName: 'SONORA',
+  icons: { icon: '/icon.svg' },
 }
 
 export const viewport: Viewport = {
