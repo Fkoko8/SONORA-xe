@@ -168,6 +168,9 @@ jobs:
           docker pull "$IMMUTABLE_IMAGE"
           docker tag "$IMMUTABLE_IMAGE" "$IMAGE"
 
+          echo "Applying database migrations from the immutable image..."
+          docker compose run --rm --no-deps sonora node scripts/migrate.mjs
+
           echo "Starting the updated SONORA container..."
           docker compose up -d --no-deps sonora
 
