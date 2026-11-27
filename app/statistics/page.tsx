@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { Activity, BarChart3, Clock, Music4, Star, TrendingUp, Trophy, Users } from 'lucide-react'
 
 import {
@@ -15,6 +16,7 @@ import { AppNav } from '@/components/app-nav'
 import { ListeningTimeSyncOnEntry } from '@/app/statistics/listening-time-sync'
 import { ListeningInsights } from '@/app/statistics/insights'
 import { MusicDnaSection } from '@/app/statistics/music-dna'
+import { StatisticsCacheRefresh } from '@/app/statistics/cache-refresh'
 import { AlbumCover } from '@/components/albums/album-cover'
 import { requireSession } from '@/lib/auth'
 import { getStatistics } from '@/lib/statistics'
@@ -86,6 +88,42 @@ function Panel({
 export default async function StatisticsPage() {
   const session = await requireSession()
 
+  return (
+    <>
+      <AppNav username={session.name} />
+      <Suspense fallback={<StatisticsPageSkeleton />}>
+        <StatisticsDashboard session={session} />
+      </Suspense>
+    </>
+  )
+}
+
+function StatisticsPageSkeleton() {
+  return (
+    <main className="mx-auto max-w-6xl px-6 py-8" aria-live="polite" aria-busy="true">
+      <header>
+        <div className="h-9 w-52 animate-pulse rounded-lg bg-muted" />
+        <div className="mt-3 h-4 max-w-2xl animate-pulse rounded bg-muted/70" />
+      </header>
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div key={index} className="h-28 animate-pulse rounded-2xl border border-border/70 bg-card/50" />
+        ))}
+      </div>
+      <div className="mt-8 grid gap-5 lg:grid-cols-2">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className="h-72 animate-pulse rounded-2xl border border-border/70 bg-card/50" />
+        ))}
+      </div>
+    </main>
+  )
+}
+
+async function StatisticsDashboard({
+  session,
+}: {
+  session: Awaited<ReturnType<typeof requireSession>>
+}) {
   let data: Awaited<ReturnType<typeof getStatistics>> | null = null
   let error: string | null = null
 
@@ -97,15 +135,12 @@ export default async function StatisticsPage() {
 
   if (error || !data) {
     return (
-      <>
-        <AppNav username={session.name} />
-        <main className="mx-auto max-w-6xl px-6 py-8">
+      <main className="mx-auto max-w-6xl px-6 py-8">
           <h1 className="font-display text-3xl font-semibold tracking-tight">Statystyki</h1>
           <div className="mt-6 rounded-2xl border border-destructive/40 bg-destructive/10 p-5">
             <p className="text-sm text-destructive">{error}</p>
           </div>
         </main>
-      </>
     )
   }
 
@@ -116,7 +151,7 @@ export default async function StatisticsPage() {
 
   return (
     <>
-      <AppNav username={session.name} />
+      <StatisticsCacheRefresh />
       <ListeningTimeSyncOnEntry />
       <main className="mx-auto max-w-6xl px-6 py-8">
         <header>

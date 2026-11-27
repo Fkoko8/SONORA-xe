@@ -34,6 +34,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # additive schema changes using the same DATABASE_URL as the running service.
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/migrate.mjs ./scripts/migrate.mjs
 COPY --from=builder --chown=nextjs:nodejs /app/db ./db
+# Next standalone tracing does not include packages referenced only by the
+# separately copied migration CLI. Make the Neon driver resolvable at runtime.
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.pnpm/@neondatabase+serverless@1.2.0/node_modules/@neondatabase/serverless ./node_modules/@neondatabase/serverless
 
 USER nextjs
 EXPOSE 3000
