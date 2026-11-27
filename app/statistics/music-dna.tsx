@@ -264,8 +264,8 @@ export function MusicDnaSection({ data }: { data: MusicDna }) {
           <h3 className="font-display text-lg font-semibold">Listener profile</h3>
           <p className="mt-1 text-xs text-muted-foreground">Cztery niezależne wskaźniki oparte na historii.</p>
           <div className="mt-5 space-y-4">
-            {data.dimensions.map((dimension) => (
-              <ScoreBar key={dimension.key} {...dimension} />
+            {data.dimensions.map(({ key, ...dimension }) => (
+              <ScoreBar key={key} {...dimension} />
             ))}
           </div>
         </section>

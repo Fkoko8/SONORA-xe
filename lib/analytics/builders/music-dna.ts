@@ -472,7 +472,12 @@ export function buildMusicDna(
     tagCoverage,
     topTags: tags,
     genres,
-    artistConcentration: { topArtistShare, top3Share, top5Share, top10Share },
+    artistConcentration: {
+      topArtistShare,
+      top3Share: topThreeShare,
+      top5Share: topFiveShare,
+      top10Share: topTenShare,
+    },
     topArtists: topArtistRows,
     eras,
     evolution: genreTotalsByMonth,
