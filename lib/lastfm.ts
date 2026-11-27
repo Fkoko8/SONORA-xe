@@ -415,6 +415,22 @@ export function toScrobbleTime(value: string | number | Date) {
 /* High level calls                                                     */
 /* ------------------------------------------------------------------ */
 
+/** Fetches normalized community tags for one artist without attaching a session key. */
+export async function getArtistTopTags(artist: string, credentials: LastfmCredentials) {
+  const response = await lastfmRequest<{
+    toptags?: { tag?: Array<{ name?: string; count?: string | number }> | { name?: string; count?: string | number } }
+  }>('artist.getTopTags', { artist, autocorrect: 1 }, credentials)
+  const raw = response.toptags?.tag
+  const tags = !raw ? [] : Array.isArray(raw) ? raw : [raw]
+  return tags
+    .map((tag) => ({
+      name: typeof tag.name === 'string' ? tag.name.trim() : '',
+      count: Math.max(0, Number(tag.count ?? 0) || 0),
+    }))
+    .filter((tag) => tag.name)
+    .slice(0, 20)
+}
+
 export async function getUserInfo(session: LastfmSession, username?: string) {
   const data = await lastfmRequest<UserInfo>('user.getInfo', { user: username ?? session.name }, {
     ...session,

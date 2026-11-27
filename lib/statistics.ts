@@ -1,5 +1,6 @@
 import { asUser, asUserOne, q } from '@/lib/db'
 import { dateToOrdinal, getZonedDateParts, ordinalToDate } from '@/lib/analytics/core/date-utils'
+import { buildMusicDna, type ArtistTagProfile, type MusicDna } from '@/lib/analytics/builders/music-dna'
 import { buildListeningAnalytics, type ListeningAnalytics } from '@/lib/listening-analytics'
 import {
   buildAnnualRecap,
@@ -28,6 +29,7 @@ import {
 } from '@/lib/scrobbles'
 import {
   getAllScrobblesFromLastfm,
+  getArtistTopTags,
   type LastfmScrobble,
   type LastfmSession,
 } from '@/lib/lastfm'
@@ -107,6 +109,7 @@ export type StatisticsBundle = {
   eddington: EddingtonNumber
   punchcard: ListeningPunchcard
   anomalies: ListeningAnomaly[]
+  musicDna: MusicDna
 }
 
 function toNumber(value: unknown): number | null {
@@ -364,7 +367,7 @@ async function resolveAlbumMetadata(
   username: string,
   groups: AlbumScrobbleGroup[],
 ) {
-  if (groups.length === 0) return new Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null }>()
+  if (groups.length === 0) return new Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null; year: number | null }>()
 
   const [rows] = await asUser(username, [
     q(
@@ -378,6 +381,7 @@ async function resolveAlbumMetadata(
          a.id,
          a.cover_url,
          a.genre,
+         a.year,
          l.rating
        from requested
        left join public.albums a
@@ -389,7 +393,7 @@ async function resolveAlbumMetadata(
     ),
   ])
 
-  const result = new Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null }>()
+  const result = new Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null; year: number | null }>()
   for (const row of rows as Record<string, unknown>[]) {
     result.set(
       `${normalizeMetadataKey(String(row.artist))}::${normalizeMetadataKey(String(row.album))}`,
@@ -398,6 +402,7 @@ async function resolveAlbumMetadata(
         coverUrl: (row.cover_url as string | null) ?? null,
         rating: toNumber(row.rating),
         genre: (row.genre as string | null) ?? null,
+        year: toNumber(row.year),
       },
     )
   }
@@ -469,7 +474,7 @@ function getActivityFromHistory(scrobbles: LastfmScrobble[]) {
 
 function getTopAlbumsFromHistory(
   groups: AlbumScrobbleGroup[],
-  metadata: Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null }>,
+  metadata: Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null; year: number | null }>,
   limit = 10,
 ): MostPlayedAlbum[] {
   return [...groups]
@@ -490,7 +495,7 @@ function getTopAlbumsFromHistory(
 
 function getMostReturnedFromHistory(
   groups: AlbumScrobbleGroup[],
-  metadata: Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null }>,
+  metadata: Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null; year: number | null }>,
   limit = 8,
 ) {
   return [...groups]
@@ -510,7 +515,7 @@ function getMostReturnedFromHistory(
 
 function getGenresFromHistory(
   groups: AlbumScrobbleGroup[],
-  metadata: Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null }>,
+  metadata: Map<string, { id: string | null; coverUrl: string | null; rating: number | null; genre: string | null; year: number | null }>,
 ): GenreSlice[] {
   const totals = new Map<string, { albums: number; plays: number; ratings: number[] }>()
 
@@ -538,6 +543,126 @@ function getGenresFromHistory(
     }))
     .sort((a, b) => b.plays - a.plays || b.albums - a.albums)
     .slice(0, 12)
+}
+
+
+const ARTIST_TAG_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const ARTIST_TAG_FETCH_LIMIT = 30
+
+function parseCachedTags(value: unknown): Array<{ name: string; count: number }> {
+  let parsed = value
+  if (typeof parsed === 'string') {
+    try { parsed = JSON.parse(parsed) } catch { return [] }
+  }
+  if (!Array.isArray(parsed)) return []
+  return parsed.flatMap((item) => {
+    if (!item || typeof item !== 'object') return []
+    const tag = item as Record<string, unknown>
+    return typeof tag.name === 'string' && tag.name.trim()
+      ? [{ name: tag.name.trim(), count: Math.max(0, Number(tag.count ?? 0) || 0) }]
+      : []
+  }).slice(0, 20)
+}
+
+/**
+ * Cache Last.fm artist tags per account. Only the 30 most-played artists are
+ * queried, in small batches; cached responses expire after 30 days. A missing
+ * migration or a temporary Last.fm failure degrades to an unclassified profile.
+ */
+async function getArtistTagProfiles(
+  username: string,
+  session: LastfmSession,
+  artists: Array<{ artist: string; scrobbles: number }>,
+): Promise<ArtistTagProfile[]> {
+  const selected = artists.slice(0, ARTIST_TAG_FETCH_LIMIT)
+  if (!selected.length) return []
+
+  const artistKeys = selected.map((item) => normalizeMetadataKey(item.artist))
+  let cachedRows: Record<string, unknown>[] = []
+  try {
+    const [rows] = await asUser(username, [
+      q(
+        `select artist_key, artist, tags, fetched_at
+         from public.lastfm_artist_tags
+         where username = $1 and artist_key = any($2::text[])`,
+        [username, artistKeys],
+      ),
+    ])
+    cachedRows = rows as Record<string, unknown>[]
+  } catch (error) {
+    console.warn('[statistics] Artist-tag cache is unavailable; fetching tags without persistence', error)
+  }
+
+  const cache = new Map<string, { artist: string; tags: Array<{ name: string; count: number }>; fetchedAt: number }>()
+  for (const row of cachedRows) {
+    const key = String(row.artist_key ?? '')
+    const fetchedAt = new Date(String(row.fetched_at)).getTime()
+    cache.set(key, {
+      artist: String(row.artist ?? ''),
+      tags: parseCachedTags(row.tags),
+      fetchedAt: Number.isFinite(fetchedAt) ? fetchedAt : 0,
+    })
+  }
+
+  const stale = selected.filter((item) => {
+    const entry = cache.get(normalizeMetadataKey(item.artist))
+    return !entry || Date.now() - entry.fetchedAt >= ARTIST_TAG_CACHE_TTL_MS
+  })
+  const fresh: Array<{ artist_key: string; artist: string; tags: Array<{ name: string; count: number }> }> = []
+
+  for (let offset = 0; offset < stale.length; offset += 4) {
+    const batch = stale.slice(offset, offset + 4)
+    const results = await Promise.all(batch.map(async (item) => {
+      try {
+        const tags = await getArtistTopTags(item.artist, {
+          apiKey: session.apiKey,
+          apiSecret: session.apiSecret,
+        })
+        return {
+          artist_key: normalizeMetadataKey(item.artist),
+          artist: item.artist,
+          tags,
+        }
+      } catch (error) {
+        console.warn('[statistics] Could not fetch Last.fm tags for artist', item.artist, error)
+        return null
+      }
+    }))
+    fresh.push(...results.filter((item): item is NonNullable<typeof item> => item !== null))
+  }
+
+  if (fresh.length) {
+    try {
+      await asUser(username, [
+        q(
+          `insert into public.lastfm_artist_tags (username, artist_key, artist, tags, fetched_at)
+           select $1, item.artist_key, item.artist, item.tags, now()
+           from jsonb_to_recordset($2::jsonb) as item(
+             artist_key text, artist text, tags jsonb
+           )
+           on conflict (username, artist_key) do update set
+             artist = excluded.artist,
+             tags = excluded.tags,
+             fetched_at = now()`,
+          [username, JSON.stringify(fresh)],
+        ),
+      ])
+    } catch (error) {
+      console.warn('[statistics] Could not persist Last.fm artist tags', error)
+    }
+    for (const item of fresh) {
+      cache.set(item.artist_key, {
+        artist: item.artist,
+        tags: item.tags,
+        fetchedAt: Date.now(),
+      })
+    }
+  }
+
+  return selected.flatMap((item) => {
+    const entry = cache.get(normalizeMetadataKey(item.artist))
+    return entry ? [{ artist: item.artist, tags: entry.tags }] : []
+  })
 }
 
 async function getHighestRated(username: string, limit = 10): Promise<HighestRated[]> {
@@ -608,6 +733,24 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
   const topAlbums = getTopAlbumsFromHistory(historyAlbumGroups, historyAlbumMeta, 10)
   const mostReturned = getMostReturnedFromHistory(historyAlbumGroups, historyAlbumMeta, 8)
   const genres = getGenresFromHistory(historyAlbumGroups, historyAlbumMeta)
+  const artistTags = await getArtistTagProfiles(
+    username,
+    session,
+    getTopScrobbledArtistsFromHistory(history.scrobbles, ARTIST_TAG_FETCH_LIMIT),
+  )
+  const albumYears = new Map<string, number>()
+  for (const group of historyAlbumGroups) {
+    const metadata = historyAlbumMeta.get(
+      normalizeMetadataKey(group.artist) + '::' + normalizeMetadataKey(group.album),
+    )
+    if (metadata?.year) {
+      albumYears.set(
+        normalizeMetadataKey(group.artist) + '::' + normalizeMetadataKey(group.album),
+        metadata.year,
+      )
+    }
+  }
+  const musicDna = buildMusicDna(history.scrobbles, artistTags, albumYears)
 
   const ratingVsPlays: ScatterPoint[] = historyAlbumGroups.flatMap((group) => {
     const entry = historyAlbumMeta.get(
@@ -647,6 +790,7 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
     eddington,
     punchcard,
     anomalies,
+    musicDna,
   }
 }
 

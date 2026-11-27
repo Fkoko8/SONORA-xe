@@ -48,7 +48,8 @@ Scrobble wskazuje, że Last.fm zarejestrował utwór z albumu. **Nie dowodzi, ż
 ### Rozumiej swój gust
 
 - Przeglądaj aktywność, rankingi i statystyki oparte na danych Last.fm.
-- Analizuj kalendarz aktywności, godziny słuchania, dni tygodnia, serie i sesje zdefiniowane przerwą dłuższą niż 30 minut.
+- Analizuj Music DNA: tagi i style, archetyp słuchacza oparty na zachowaniu, koncentrację wykonawców, dekady wydawnicze i ewolucję gustu.
+- Porównuj ostatnie 30 i 90 dni oraz 12 miesięcy; analizuj pory dnia, weekendy, sesje, kalendarz aktywności i serie.
 - Zobacz, jak historia słuchania łączy się z Twoimi ocenami.
 - Wracaj do osi czasu z albumami, zmianami i własnymi opiniami.
 
