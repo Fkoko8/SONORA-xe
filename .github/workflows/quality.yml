@@ -49,6 +49,9 @@ jobs:
       - name: Authentication rate limiter tests
         run: pnpm test:rate-limit
 
+      - name: VPS migration runtime regression test
+        run: pnpm test:docker-migration
+
   build-and-publish:
     needs: typecheck-and-analytics
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -216,9 +216,13 @@ async function writeLastfmHistoryCache(
  */
 async function getLastfmHistory(
   session: LastfmSession,
+  allowStaleCache = false,
 ): Promise<Awaited<ReturnType<typeof getAllScrobblesFromLastfm>>> {
   const cached = await readLastfmHistoryCache(session.name)
-  if (cached && Date.now() - cached.fetchedAt < LASTFM_HISTORY_CACHE_TTL_MS) {
+  if (
+    cached &&
+    (allowStaleCache || Date.now() - cached.fetchedAt < LASTFM_HISTORY_CACHE_TTL_MS)
+  ) {
     return cached.history
   }
 
@@ -573,9 +577,10 @@ async function getArtistTagProfiles(
   username: string,
   session: LastfmSession,
   artists: Array<{ artist: string; scrobbles: number }>,
-): Promise<ArtistTagProfile[]> {
+  refreshStale = true,
+): Promise<{ profiles: ArtistTagProfile[]; changed: boolean }> {
   const selected = artists.slice(0, ARTIST_TAG_FETCH_LIMIT)
-  if (!selected.length) return []
+  if (!selected.length) return { profiles: [], changed: false }
 
   const artistKeys = selected.map((item) => normalizeMetadataKey(item.artist))
   let cachedRows: Record<string, unknown>[] = []
@@ -604,10 +609,12 @@ async function getArtistTagProfiles(
     })
   }
 
-  const stale = selected.filter((item) => {
-    const entry = cache.get(normalizeMetadataKey(item.artist))
-    return !entry || Date.now() - entry.fetchedAt >= ARTIST_TAG_CACHE_TTL_MS
-  })
+  const stale = refreshStale
+    ? selected.filter((item) => {
+        const entry = cache.get(normalizeMetadataKey(item.artist))
+        return !entry || Date.now() - entry.fetchedAt >= ARTIST_TAG_CACHE_TTL_MS
+      })
+    : []
   const fresh: Array<{ artist_key: string; artist: string; tags: Array<{ name: string; count: number }> }> = []
 
   for (let offset = 0; offset < stale.length; offset += 4) {
@@ -659,10 +666,13 @@ async function getArtistTagProfiles(
     }
   }
 
-  return selected.flatMap((item) => {
-    const entry = cache.get(normalizeMetadataKey(item.artist))
-    return entry ? [{ artist: item.artist, tags: entry.tags }] : []
-  })
+  return {
+    profiles: selected.flatMap((item) => {
+      const entry = cache.get(normalizeMetadataKey(item.artist))
+      return entry ? [{ artist: item.artist, tags: entry.tags }] : []
+    }),
+    changed: fresh.length > 0,
+  }
 }
 
 async function getHighestRated(username: string, limit = 10): Promise<HighestRated[]> {
@@ -684,6 +694,38 @@ async function getHighestRated(username: string, limit = 10): Promise<HighestRat
   }))
 }
 
+/**
+ * Refresh stale Last.fm snapshots away from the initial page render.
+ * Returns true when a cache changed and the client should request fresh props.
+ */
+export async function refreshStatisticsCaches(session: LastfmSession): Promise<boolean> {
+  let changed = false
+  let history: Awaited<ReturnType<typeof getAllScrobblesFromLastfm>>
+  const cached = await readLastfmHistoryCache(session.name)
+
+  if (!cached || Date.now() - cached.fetchedAt >= LASTFM_HISTORY_CACHE_TTL_MS) {
+    try {
+      history = await getAllScrobblesFromLastfm(session)
+      await writeLastfmHistoryCache(session.name, history)
+      changed = true
+    } catch (error) {
+      if (!cached) throw error
+      console.warn('[statistics] Background Last.fm refresh failed; keeping cached history', error)
+      history = cached.history
+    }
+  } else {
+    history = cached.history
+  }
+
+  const tagResult = await getArtistTagProfiles(
+    session.name,
+    session,
+    getTopScrobbledArtistsFromHistory(history.scrobbles, ARTIST_TAG_FETCH_LIMIT),
+    true,
+  )
+  return changed || tagResult.changed
+}
+
 export async function getStatistics(session: LastfmSession): Promise<StatisticsBundle> {
   const username = session.name
 
@@ -698,7 +740,7 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
     highestRated,
   ] = await Promise.all([
     getLibraryStats(username, { includeScrobbles: false }),
-    getLastfmHistory(session),
+    getLastfmHistory(session, true),
     listArtists(username),
     getRatingTrend(username, 12),
     getListenedTrend(username, 12),
@@ -733,11 +775,15 @@ export async function getStatistics(session: LastfmSession): Promise<StatisticsB
   const topAlbums = getTopAlbumsFromHistory(historyAlbumGroups, historyAlbumMeta, 10)
   const mostReturned = getMostReturnedFromHistory(historyAlbumGroups, historyAlbumMeta, 8)
   const genres = getGenresFromHistory(historyAlbumGroups, historyAlbumMeta)
-  const artistTags = await getArtistTagProfiles(
+  // Use the local tag snapshot for the first render. Missing/stale Last.fm
+  // metadata is refreshed by /api/statistics/refresh after the page has painted.
+  const artistTagCache = await getArtistTagProfiles(
     username,
     session,
     getTopScrobbledArtistsFromHistory(history.scrobbles, ARTIST_TAG_FETCH_LIMIT),
+    false,
   )
+  const artistTags = artistTagCache.profiles
   const albumYears = new Map<string, number>()
   for (const group of historyAlbumGroups) {
     const metadata = historyAlbumMeta.get(
