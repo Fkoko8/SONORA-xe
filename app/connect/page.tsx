@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { ExternalLink, Link2Off, ShieldCheck, Sparkles } from 'lucide-react'
 
 import { ConnectForm } from '@/app/connect/connect-form'
-import { removeLastfmLinkAction } from '@/app/connect/actions'
+import { connectListenBrainzAction, removeLastfmLinkAction } from '@/app/connect/actions'
 import { getLastfmLink, getLastfmLinkState } from '@/lib/accounts'
 import { resolveCredentials } from '@/lib/app-settings'
 import { requireAccount } from '@/lib/auth'
@@ -44,7 +44,8 @@ export default async function ConnectPage({
           </h1>
           <p className="mt-3 text-sm text-muted-foreground">
             Konto SONORA <span className="text-foreground">@{account.login}</span> ma podpięte
-            konto Last.fm <span className="text-foreground">@{link.lastfmUsername}</span>. Klucz
+            konto {link.lastfmUsername.startsWith('lb:') ? 'ListenBrainz' : 'Last.fm'}{' '}
+            <span className="text-foreground">@{link.lastfmUsername.replace(/^lb:/, '')}</span>. Klucz
             sesji jest zapisany, więc kolejne logowanie nie wymaga wejścia na Last.fm.
           </p>
 
@@ -91,6 +92,28 @@ export default async function ConnectPage({
         <div className="mt-7">
           <ConnectForm initialApiKey={credentials?.apiKey ?? ''} hasStoredCredentials={Boolean(credentials)} />
         </div>
+
+        <form action={connectListenBrainzAction} className="mt-7 space-y-3 border-t border-border/70 pt-6">
+          <h2 className="font-display text-lg font-semibold">Albo połącz ListenBrainz</h2>
+          <p className="text-sm text-muted-foreground">
+            Darmowe. Wklej User token z{' '}
+            <a href="https://listenbrainz.org/settings/" target="_blank" rel="noreferrer" className="underline">
+              ustawień ListenBrainz
+            </a>
+            .
+          </p>
+          <input
+            name="token"
+            type="password"
+            required
+            autoComplete="off"
+            aria-label="Token ListenBrainz"
+            className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+          />
+          <button type="submit" className="h-10 w-full rounded-lg border border-border text-sm font-medium hover:bg-muted">
+            Połącz ListenBrainz
+          </button>
+        </form>
 
         {linkState.state === 'unreadable' ? (
           <p className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">

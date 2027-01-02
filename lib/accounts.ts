@@ -1,3 +1,4 @@
+import { isListenBrainz } from '@/lib/listenbrainz'
 import { createHash, randomBytes } from 'node:crypto'
 import { cookies } from 'next/headers'
 
@@ -305,7 +306,11 @@ export async function getLastfmLink(accountId: string): Promise<LastfmLink | nul
   const state = await getLastfmLinkState(accountId)
   if (state.state !== 'ready') return null
 
-  const { credentials } = await resolveCredentials()
+  // ListenBrainz needs only its own token; Last.fm keys are optional metadata access.
+  const resolved = (await resolveCredentials()).credentials
+  const credentials = isListenBrainz(state.lastfmUsername)
+    ? (resolved ?? { apiKey: '', apiSecret: '' })
+    : resolved
   if (!credentials) return null
 
   const sk = decryptSecret(state.cipher, LINK_PURPOSE)
