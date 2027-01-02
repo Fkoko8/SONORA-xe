@@ -1,4 +1,5 @@
 import { asUser, asUserOne, q } from '@/lib/db'
+import { getListens, isListenBrainz } from '@/lib/listenbrainz'
 import { getRecentTracks, lfAlbumName, lfArtistName, type LastfmSession, type LfTrack } from '@/lib/lastfm'
 
 export type SyncState = {
@@ -146,6 +147,20 @@ export async function getSyncState(username: string): Promise<SyncState> {
  * was scrobbled, not that the whole album was heard. Ratings, reviews and notes
  * remain user-owned and are never touched by sync.
  */
+/** Last.fm pages by number; ListenBrainz continues below the oldest listen seen. */
+function pageFetcher(session: LastfmSession, to?: number) {
+  let maxTs = to === undefined ? undefined : to + 1
+  return async (page: number) => {
+    if (!isListenBrainz(session.name)) {
+      return getRecentTracks(session, PAGE_SIZE, page, to === undefined ? {} : { to })
+    }
+    const track = await getListens(session.name, session.sk, PAGE_SIZE, maxTs)
+    const oldest = track.at(-1)?.date?.uts
+    if (oldest) maxTs = Number(oldest)
+    return { track }
+  }
+}
+
 export async function syncScrobbles(
   session: LastfmSession,
   totalPlaycount?: number,
@@ -168,7 +183,7 @@ export async function syncScrobbles(
       : Number(oldestRow.oldest_uts)
 
   const head = await collectRecentScrobbleBatch(
-    (page) => getRecentTracks(session, PAGE_SIZE, page),
+    pageFetcher(session),
     { pageSize: PAGE_SIZE, maxPages: MAX_PAGES, knownAfterUts: knownUts },
   )
 
@@ -199,10 +214,7 @@ export async function syncScrobbles(
       historyComplete = true
     } else {
       const history = await collectRecentScrobbleBatch(
-        (page) =>
-          getRecentTracks(session, PAGE_SIZE, page, {
-            to: historyCursorUts!,
-          }),
+        pageFetcher(session, historyCursorUts),
         { pageSize: PAGE_SIZE, maxPages: MAX_PAGES, beforeUts: historyCursorUts },
       )
       historyFetched = history.fetched

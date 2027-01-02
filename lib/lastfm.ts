@@ -1,3 +1,4 @@
+import { getListenCount, getListens, isListenBrainz } from '@/lib/listenbrainz'
 import { createHash } from 'node:crypto'
 
 const ENDPOINT = 'https://ws.audioscrobbler.com/2.0/'
@@ -432,6 +433,10 @@ export async function getArtistTopTags(artist: string, credentials: LastfmCreden
 }
 
 export async function getUserInfo(session: LastfmSession, username?: string) {
+  if (isListenBrainz(session.name) && !username) {
+    const playcount = await getListenCount(session.name, session.sk)
+    return { name: session.name.slice(3), playcount: String(playcount), image: [] } as unknown as UserInfo['user']
+  }
   const data = await lastfmRequest<UserInfo>('user.getInfo', { user: username ?? session.name }, {
     ...session,
     sk: session.sk,
@@ -445,6 +450,16 @@ export async function getRecentTracks(
   page = 1,
   range: { from?: number; to?: number } = {},
 ) {
+  if (isListenBrainz(session.name)) {
+    // No page numbers in ListenBrainz: expose one page; sync paginates by timestamp.
+    const [track, total] = await Promise.all([
+      getListens(session.name, session.sk, limit, range.to === undefined ? undefined : range.to + 1),
+      getListenCount(session.name, session.sk),
+    ])
+    const attr = { user: session.name, page: '1', perPage: String(limit), totalPages: '1', total: String(total) }
+    return { track: page === 1 ? track : [], '@attr': attr } as unknown as RecentTracks['recenttracks'] & { track: LfTrack[] }
+  }
+
   const data = await lastfmRequest<RecentTracks>(
     'user.getRecentTracks',
     { user: session.name, limit, page, from: range.from, to: range.to },
